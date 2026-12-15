@@ -1,6 +1,6 @@
 # AGENTS.md — Aturan Wajib Agen AI (Warung Kere Hore)
 
-Dokumen ini mengunci aturan arsitektur, keamanan, kolaborasi tim, dan pencatatan log yang **WAJIB** dipatuhi oleh setiap agen AI yang bekerja di repository **Warung Kere Hore** (UAS Pemrograman Mobile). Pelanggaran terhadap salah satu aturan di bawah ini tidak diperbolehkan.
+Dokumen ini mengunci aturan arsitektur, tampilan UI (Design System), keamanan, kolaborasi tim, dan pencatatan log yang **WAJIB** dipatuhi oleh setiap agen AI yang bekerja di repository **Warung Kere Hore** (UAS Pemrograman Mobile). Pelanggaran terhadap salah satu aturan di bawah ini tidak diperbolehkan.
 
 ---
 
@@ -53,7 +53,20 @@ Struktur fitur pada `lib/features/` dibagi berdasarkan kepemilikan anggota tim:
 
 ---
 
-## 6. Auto AI Log Wajib (`docs/ai-logs/anggota-1.md`)
+## 6. Standar UI & Design System Wajib (`lib/core/theme/app_theme.dart`)
+Seluruh 15 screen aktif dari 5 anggota tim **wajib** menerapkan Design System **"Playful Street Food: Modern Affordable Culinary Finder"** (Slogan: *"Dompet Tipis, Perut Tetap Happy!"*) secara seragam:
+- **Background Utama**: Background utama setiap screen wajib berwarna krem (`#FFF4DF` / `AppTheme.backgroundColor`).
+- **Tombol Aksi Utama**: Tombol aksi utama wajib berwarna oranye (`#F5A623` / `AppTheme.primaryColor`) dengan `borderRadius: 16` (`AppTheme.defaultRadius`).
+- **Aturan Semantik Warna Aksen**:
+  - Warna merah (`#E94B35` / `AppTheme.secondaryColor`) **hanya** dipakai untuk aksen penting, notifikasi peringatan, dan label **Non-Halal**.
+  - Warna hijau tua (`#276749` / `AppTheme.accentColor`) dipakai untuk label **Halal** dan indikator **saldo aman**.
+- **Gaya Card**: Semua `Card` wajib berwarna putih (`#FFFFFF` / `AppTheme.cardColor`) dengan `borderRadius: 16` (`AppTheme.defaultRadius`).
+- **Tipografi & Ikonografi**: Seluruh teks wajib menggunakan font **Poppins** (`Theme.of(context).textTheme`) dengan warna dasar cokelat gelap (`#332B24` / `AppTheme.textPrimaryColor`) dan ikon bergaya *rounded outline* (`Icons.*_rounded` / `Icons.*_outlined`).
+- **Larangan Hardcode Warna**: **DILARANG** meng-hardcode warna acak di file `*_screen.dart`; seluruh warna wajib mengacu pada `AppTheme` atau `Theme.of(context)`.
+
+---
+
+## 7. Auto AI Log Wajib (`docs/ai-logs/anggota-1.md`)
 Setiap kali agen AI **menjalankan perintah terminal** atau **membuat/mengubah/menghapus file**, agen AI **WAJIB** langsung menambahkan catatan baru ke dalam file `docs/ai-logs/anggota-1.md` sebelum mengakhiri respons.
 
 Setiap entri log wajib memuat:
