@@ -63,3 +63,15 @@ Dokumen ini mencatat riwayat otomatis setiap eksekusi perintah dan perubahan fil
 - **Perintah Dijalankan:** *(Tidak ada perintah terminal — verifikasi pembacaan file bahwa keempat file fondasi telah lengkap dan sesuai spesifikasi)*
 - **File yang Diubah/Dibuat:**
   - `docs/ai-logs/anggota-1.md` *(pencatatan verifikasi prompt)*
+
+## [2026-12-15 18:05:51 +08:00] - Task: TASK-00 (Design System "Playful Street Food")
+- **Ringkasan Prompt Asli:** Menerapkan Design System final `"Playful Street Food: Modern Affordable Culinary Finder"` (Slogan: `"Dompet Tipis, Perut Tetap Happy!"`) untuk keseragaman seluruh 15 screen tanpa membuat screen fitur: menambahkan `appSlogan` & `appThemeTitle` di `app_constants.dart`, membuat `AppTheme.lightTheme` berbasis font Poppins & palet warna resmi di `lib/core/theme/app_theme.dart`, memasang `AppTheme.lightTheme` pada `MaterialApp` di `lib/main.dart`, serta menambahkan aturan UI ketat di `AGENTS.md` (setelah `google_fonts` diinstal dan `dart analyze` dicek manual oleh pengguna).
+- **Perintah Dijalankan:**
+  - `flutter pub add google_fonts` *(dihentikan; diselesaikan secara manual oleh pengguna)*
+  - `dart analyze` *(dihentikan; diverifikasi secara manual oleh pengguna)*
+- **File yang Diubah/Dibuat:**
+  - `lib/core/constants/app_constants.dart`
+  - `lib/core/theme/app_theme.dart`
+  - `lib/main.dart`
+  - `AGENTS.md`
+  - `docs/ai-logs/anggota-1.md`
