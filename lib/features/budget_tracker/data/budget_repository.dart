@@ -42,6 +42,33 @@ abstract interface class BudgetRepository {
     required int maxPerMeal,
   });
 
+  /// Mengambil daftar pengeluaran makan pada satu tanggal (`YYYY-MM-DD`)
+  /// milik `user_id` aktif (diurutkan terbaru di atas).
+  Future<List<DailyExpense>> getExpensesByDate({
+    required String userId,
+    required String budgetDate,
+  });
+
+  /// Menambahkan transaksi pengeluaran makan harian ke SQLite `daily_expenses`.
+  Future<DailyExpense> addExpense({
+    required String userId,
+    required String budgetDate,
+    required String warungName,
+    required String menuName,
+    required int amount,
+    required String mealSession,
+    String? note,
+  });
+
+  /// Memperbarui transaksi pengeluaran milik `user_id` aktif di SQLite.
+  Future<DailyExpense> updateExpense(DailyExpense expense);
+
+  /// Menghapus transaksi pengeluaran berdasarkan `id` milik `user_id` aktif.
+  Future<void> deleteExpense({
+    required String userId,
+    required int expenseId,
+  });
+
   /// Mengambil ringkasan pengeluaran harian untuk tanggal & `user_id` aktif
   /// agar batas porsi Smart Budget Matcher selalu terhitung secara dinamis.
   Future<TodayExpenseSummary> getTodayExpenseSummary({
@@ -59,13 +86,11 @@ class LocalBudgetRepository implements BudgetRepository {
   }) : _sqliteHelper = sqliteHelper ?? SqliteHelper.instance;
 
   static const String _legacyUserId = 'legacy_local_user';
-  static const String _snackSession = 'Jajan';
 
   final SqliteHelper _sqliteHelper;
   final String? Function()? activeUserIdResolver;
 
   Database? _verifiedSchemaDb;
-  bool _expensesHasUserId = false;
 
   @override
   String? getActiveUserId() {
@@ -193,59 +218,166 @@ class LocalBudgetRepository implements BudgetRepository {
   }
 
   @override
-  Future<TodayExpenseSummary> getTodayExpenseSummary({
+  Future<List<DailyExpense>> getExpensesByDate({
     required String userId,
     required String budgetDate,
   }) async {
     try {
       final db = await _getPreparedDatabase();
-
-      // Jika tabel `daily_expenses` belum memiliki kolom `user_id` (skema v1),
-      // kembalikan ringkasan kosong agar isolasi data antar akun tetap terjaga.
-      if (!_expensesHasUserId) {
-        return const TodayExpenseSummary.empty();
-      }
-
       final rows = await db.query(
         SqliteHelper.tableDailyExpenses,
-        columns: <String>['amount', 'meal_session'],
         where: 'user_id = ? AND budget_date = ?',
         whereArgs: <Object>[userId, budgetDate],
+        orderBy: 'created_at DESC, id DESC',
       );
 
-      var totalExpense = 0;
-      var mainMealCount = 0;
-      var snackCount = 0;
-
-      for (final row in rows) {
-        final amount = (row['amount'] as int?) ?? 0;
-        final session = ((row['meal_session'] as String?) ?? '').trim();
-        totalExpense += amount;
-
-        if (session.toLowerCase() == _snackSession.toLowerCase()) {
-          snackCount += 1;
-        } else {
-          mainMealCount += 1;
-        }
-      }
-
-      return TodayExpenseSummary(
-        totalExpense: totalExpense,
-        mainMealCount: mainMealCount,
-        snackCount: snackCount,
-      );
+      return rows
+          .map((Map<String, Object?> row) => DailyExpense.fromMap(row))
+          .toList(growable: false);
     } on BudgetStorageException {
       rethrow;
     } catch (error) {
       throw BudgetStorageException(
-        'Gagal membaca ringkasan pengeluaran hari ini dari penyimpanan lokal.',
+        'Gagal memuat daftar pengeluaran makan dari penyimpanan lokal.',
         error,
       );
     }
   }
 
-  /// Memastikan tabel `daily_budgets` mendukung isolasi multi-akun
-  /// `UNIQUE(user_id, budget_date)` sesuai `docs/ARCHITECTURE.md` bagian 5.1,
+  @override
+  Future<DailyExpense> addExpense({
+    required String userId,
+    required String budgetDate,
+    required String warungName,
+    required String menuName,
+    required int amount,
+    required String mealSession,
+    String? note,
+  }) async {
+    try {
+      final db = await _getPreparedDatabase();
+      final now = DateTime.now();
+      final cleanNote = note.trimOrNull();
+
+      final insertedId = await db.insert(
+        SqliteHelper.tableDailyExpenses,
+        <String, Object?>{
+          'user_id': userId,
+          'budget_date': budgetDate,
+          'warung_name': warungName.trim(),
+          'menu_name': menuName.trim(),
+          'amount': amount,
+          'meal_session': mealSession.trim(),
+          'note': cleanNote,
+          'created_at': now.toIso8601String(),
+        },
+      );
+
+      return DailyExpense(
+        id: insertedId,
+        userId: userId,
+        budgetDate: budgetDate,
+        warungName: warungName.trim(),
+        menuName: menuName.trim(),
+        amount: amount,
+        mealSession: mealSession.trim(),
+        note: cleanNote,
+        createdAt: now,
+      );
+    } on BudgetStorageException {
+      rethrow;
+    } catch (error) {
+      throw BudgetStorageException(
+        'Gagal menyimpan catatan pengeluaran makan ke penyimpanan lokal.',
+        error,
+      );
+    }
+  }
+
+  @override
+  Future<DailyExpense> updateExpense(DailyExpense expense) async {
+    final expenseId = expense.id;
+    if (expenseId == null) {
+      throw const BudgetStorageException(
+        'ID transaksi tidak valid sehingga pengeluaran tidak dapat diperbarui.',
+      );
+    }
+
+    try {
+      final db = await _getPreparedDatabase();
+      final cleanNote = expense.note.trimOrNull();
+      final updatedRows = await db.update(
+        SqliteHelper.tableDailyExpenses,
+        <String, Object?>{
+          'budget_date': expense.budgetDate,
+          'warung_name': expense.warungName.trim(),
+          'menu_name': expense.menuName.trim(),
+          'amount': expense.amount,
+          'meal_session': expense.mealSession.trim(),
+          'note': cleanNote,
+        },
+        where: 'id = ? AND user_id = ?',
+        whereArgs: <Object>[expenseId, expense.userId],
+      );
+
+      if (updatedRows == 0) {
+        throw const BudgetStorageException(
+          'Data pengeluaran tidak ditemukan untuk akun aktif.',
+        );
+      }
+
+      return expense.copyWith(
+        warungName: expense.warungName.trim(),
+        menuName: expense.menuName.trim(),
+        mealSession: expense.mealSession.trim(),
+        note: cleanNote,
+      );
+    } on BudgetStorageException {
+      rethrow;
+    } catch (error) {
+      throw BudgetStorageException(
+        'Gagal memperbarui catatan pengeluaran di penyimpanan lokal.',
+        error,
+      );
+    }
+  }
+
+  @override
+  Future<void> deleteExpense({
+    required String userId,
+    required int expenseId,
+  }) async {
+    try {
+      final db = await _getPreparedDatabase();
+      await db.delete(
+        SqliteHelper.tableDailyExpenses,
+        where: 'id = ? AND user_id = ?',
+        whereArgs: <Object>[expenseId, userId],
+      );
+    } on BudgetStorageException {
+      rethrow;
+    } catch (error) {
+      throw BudgetStorageException(
+        'Gagal menghapus catatan pengeluaran dari penyimpanan lokal.',
+        error,
+      );
+    }
+  }
+
+  @override
+  Future<TodayExpenseSummary> getTodayExpenseSummary({
+    required String userId,
+    required String budgetDate,
+  }) async {
+    final expenses = await getExpensesByDate(
+      userId: userId,
+      budgetDate: budgetDate,
+    );
+    return TodayExpenseSummary.fromExpenses(expenses);
+  }
+
+  /// Memastikan tabel `daily_budgets` dan `daily_expenses` mendukung isolasi
+  /// multi-akun berbasis `user_id` sesuai `docs/ARCHITECTURE.md` bagian 5.1–5.2,
   /// termasuk kompatibilitas mundur apabila `SqliteHelper` masih versi 1.
   Future<Database> _getPreparedDatabase() async {
     final db = await _sqliteHelper.database;
@@ -253,12 +385,12 @@ class LocalBudgetRepository implements BudgetRepository {
       return db;
     }
 
-    await _ensureMultiUserBudgetSchema(db);
+    await _ensureMultiUserSchema(db);
     _verifiedSchemaDb = db;
     return db;
   }
 
-  Future<void> _ensureMultiUserBudgetSchema(Database db) async {
+  Future<void> _ensureMultiUserSchema(Database db) async {
     final budgetColumns = await db.rawQuery(
       'PRAGMA table_info(${SqliteHelper.tableDailyBudgets})',
     );
@@ -324,9 +456,66 @@ class LocalBudgetRepository implements BudgetRepository {
     final expenseColumns = await db.rawQuery(
       'PRAGMA table_info(${SqliteHelper.tableDailyExpenses})',
     );
-    _expensesHasUserId = expenseColumns.any(
+    final hasExpensesUserId = expenseColumns.any(
       (Map<String, Object?> col) => col['name'] == 'user_id',
     );
+
+    if (!hasExpensesUserId) {
+      await db.transaction((Transaction txn) async {
+        await txn.execute('''
+          CREATE TABLE ${SqliteHelper.tableDailyExpenses}_v2 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            budget_date TEXT NOT NULL,
+            warung_name TEXT NOT NULL,
+            menu_name TEXT NOT NULL,
+            amount INTEGER NOT NULL,
+            meal_session TEXT NOT NULL,
+            note TEXT,
+            created_at TEXT NOT NULL
+          )
+        ''');
+
+        await txn.execute(
+          '''
+          INSERT INTO ${SqliteHelper.tableDailyExpenses}_v2 (
+            id,
+            user_id,
+            budget_date,
+            warung_name,
+            menu_name,
+            amount,
+            meal_session,
+            note,
+            created_at
+          )
+          SELECT
+            id,
+            ?,
+            budget_date,
+            warung_name,
+            menu_name,
+            amount,
+            meal_session,
+            note,
+            created_at
+          FROM ${SqliteHelper.tableDailyExpenses}
+          ''',
+          <Object>[_legacyUserId],
+        );
+
+        await txn.execute('DROP TABLE ${SqliteHelper.tableDailyExpenses}');
+        await txn.execute(
+          'ALTER TABLE ${SqliteHelper.tableDailyExpenses}_v2 '
+          'RENAME TO ${SqliteHelper.tableDailyExpenses}',
+        );
+      });
+    }
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_daily_expenses_user_date
+      ON ${SqliteHelper.tableDailyExpenses} (user_id, budget_date)
+    ''');
   }
 }
 

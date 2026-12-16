@@ -38,3 +38,33 @@ Aturan & Spesifikasi Wajib:
   - Membuat `BudgetProvider` (`ChangeNotifier`) dengan injeksi `BudgetRepository`, isolasi multi-akun, dan getter `int? get activeMaxPerMeal` di `lib/features/budget_tracker/providers/budget_provider.dart`.
   - Membuat UI `BudgetCalculatorScreen` sesuai Design System `AppTheme` (4 state wajib, tombol pintas cari warung `/warung-filter`, serta navigasi `/add-expense` & `/budget-history`) di `lib/features/budget_tracker/screens/budget_calculator_screen.dart`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+
+
+## 2026-12-16 | TASK-05 - Catat Pengeluaran Makan Harian (SQLite)
+- **Prompt Asli:** "Baca kembali AGENTS.md, docs/PRD.md, docs/ARCHITECTURE.md, dan docs/TASKS.md bagian Anggota 2 (I Ketut Darmawan Wirakusuma - 2415051021).
+
+Kerjakan HANYA 1 Task berikutnya yaitu TASK-05 — Screen 5: Catat Pengeluaran Makan Harian (SQLite) pada modul lib/features/budget_tracker/. Dilarang mengerjakan TASK-06 pada prompt ini.
+
+Aturan & Spesifikasi Wajib:
+1. Arsitektur Berlapis:
+   - Tambahkan metode CRUD pengeluaran harian pada BudgetRepository & LocalBudgetRepository (lib/features/budget_tracker/data/budget_repository.dart).
+   - Tambahkan state & logika transaksi pengeluaran pada BudgetProvider (lib/features/budget_tracker/providers/budget_provider.dart).
+   - Buat UI pada lib/features/budget_tracker/screens/add_expense_screen.dart (terima argumen opsional budgetDate sesuai AppRoutes). DILARANG ada import sqflite atau supabase_flutter di dalam *_screen.dart.
+2. Logika Bisnis & SQLite (daily_expenses):
+   - Form input: Nama Warung (wajib tidak kosong/spasi), Nama Menu (wajib tidak kosong/spasi), Nominal Pengeluaran (wajib > 0), Pilihan Sesi Makan ('Sarapan', 'Makan Siang', 'Makan Malam', atau 'Jajan'), dan Catatan (opsional).
+   - Simpan ke tabel SQLite daily_expenses untuk user_id aktif dan budget_date terkait (tetap izinkan pencatatan meskipun daily_budgets hari ini belum diatur).
+   - Aturan Sesi Makan vs Jajan (Wajib Akurat):
+     * Sesi 'Sarapan', 'Makan Siang', dan 'Makan Malam' mengurangi Sisa Saldo Harian SEKALIGUS mengurangi Sisa Target Makan (1 transaksi = 1 porsi).
+     * Sesi 'Jajan' HANYA mengurangi Sisa Saldo Harian tanpa mengurangi Sisa Target Makan utama.
+   - Kalkulasi ulang Sisa Saldo, Sisa Target Makan, dan Batas Harga per Porsi berikutnya menggunakan rumus floor(max(sisaSaldo, 0) / max(sisaTargetMakan, 1)).
+   - Penanganan Overbudget: Jika total pengeluaran melebihi saldo harian (Sisa Saldo < 0), transaksi tetap disimpan di SQLite sambil menampilkan peringatan defisit/overbudget yang jelas dan menetapkan batas rekomendasi berikutnya menjadi Rp0.
+3. Kualitas UI (4 State Wajib):
+   - Validasi input form, indikator loading saat menyimpan, empty state daftar pengeluaran hari ini, serta banner peringatan overbudget & pesan error ramah Bahasa Indonesia.
+4. Batasan Folder & AI-Log:
+   - HANYA ubah/buat file di dalam lib/features/budget_tracker/ dan tambahkan catatan log pengerjaan TASK-05 ke dalam docs/ai-log/2415051021_I_Ketut_Darmawan_Wirakusuma.md."
+- **Tindakan Agen:**
+  - Menambahkan model `DailyExpense`, `TodayExpenseSummary.fromExpenses`, dan utilitas format tanggal/jam di `lib/features/budget_tracker/data/budget_models.dart`.
+  - Menambahkan metode CRUD `daily_expenses` (`getExpensesByDate`, `addExpense`, `updateExpense`, `deleteExpense`) serta guard skema multi-akun `user_id` di `lib/features/budget_tracker/data/budget_repository.dart`.
+  - Menambahkan state & logika transaksi pengeluaran per `budgetDate`, aturan sesi makan utama vs `Jajan`, kalkulasi ulang `activeMaxPerMeal`, dan status *overbudget* di `lib/features/budget_tracker/providers/budget_provider.dart`.
+  - Membuat `AddExpenseScreen` sesuai Design System `AppTheme` (argumen opsional `budgetDate`, 4 state wajib, banner peringatan *overbudget*, dan daftar pengeluaran harian) di `lib/features/budget_tracker/screens/add_expense_screen.dart`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]

@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../data/budget_repository.dart';
 
-/// State management (`ChangeNotifier`) untuk fitur Smart Budget Matcher
-/// (`lib/features/budget_tracker/`).
+/// State management (`ChangeNotifier`) untuk fitur Smart Budget Matcher &
+/// Pencatat Pengeluaran Offline (`lib/features/budget_tracker/`).
 ///
 /// Menerima kontrak abstrak [BudgetRepository] lewat constructor agar mendukung
 /// *fake repository* saat automated testing.
@@ -25,14 +26,25 @@ class BudgetProvider extends ChangeNotifier {
   String? _loadedDate;
 
   DailyBudget? _todayBudget;
+  List<DailyExpense> _todayExpenses = <DailyExpense>[];
   TodayExpenseSummary _todayExpenseSummary = const TodayExpenseSummary.empty();
+
+  String? _selectedExpenseDate;
+  String? _loadedExpenseUserId;
+  DailyBudget? _selectedDateBudget;
+  List<DailyExpense> _selectedDateExpenses = <DailyExpense>[];
 
   bool _isLoading = false;
   bool _isSaving = false;
+  bool _isLoadingExpenses = false;
+  bool _isSavingExpense = false;
   bool _hasInitialized = false;
   String? _errorMessage;
 
   DailyBudget? get todayBudget => _todayBudget;
+
+  List<DailyExpense> get todayExpenses =>
+      List<DailyExpense>.unmodifiable(_todayExpenses);
 
   TodayExpenseSummary get todayExpenseSummary => _todayExpenseSummary;
 
@@ -40,7 +52,12 @@ class BudgetProvider extends ChangeNotifier {
 
   bool get isSaving => _isSaving;
 
-  bool get isBusy => _isLoading || _isSaving;
+  bool get isLoadingExpenses => _isLoadingExpenses;
+
+  bool get isSavingExpense => _isSavingExpense;
+
+  bool get isBusy =>
+      _isLoading || _isSaving || _isLoadingExpenses || _isSavingExpense;
 
   bool get hasInitialized => _hasInitialized;
 
@@ -107,6 +124,73 @@ class BudgetProvider extends ChangeNotifier {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // State untuk Screen 5 (Catat Pengeluaran) — mendukung argumen `budgetDate`
+  // ---------------------------------------------------------------------------
+
+  /// Tanggal aktif (`YYYY-MM-DD`) yang sedang dibuka pada Screen 5.
+  String get activeExpenseDate => _selectedExpenseDate ?? todayDateKey;
+
+  /// Anggaran harian pada [activeExpenseDate] (bisa `null` jika belum diatur).
+  DailyBudget? get activeExpenseBudget =>
+      activeExpenseDate == todayDateKey ? _todayBudget : _selectedDateBudget;
+
+  /// Daftar pengeluaran tercatat pada [activeExpenseDate].
+  List<DailyExpense> get activeDateExpenses => List<DailyExpense>.unmodifiable(
+    activeExpenseDate == todayDateKey ? _todayExpenses : _selectedDateExpenses,
+  );
+
+  /// Ringkasan pengeluaran pada [activeExpenseDate] (membedakan sesi makan
+  /// utama vs `Jajan`).
+  TodayExpenseSummary get activeExpenseSummary =>
+      TodayExpenseSummary.fromExpenses(activeDateExpenses);
+
+  int get activeDateTotalSpent => activeExpenseSummary.totalExpense;
+
+  int get activeDateMainMealCount => activeExpenseSummary.mainMealCount;
+
+  int get activeDateSnackCount => activeExpenseSummary.snackCount;
+
+  /// Sisa saldo pada [activeExpenseDate], bernilai `null` bila budget belum diatur.
+  int? get activeDateRemainingBalance {
+    final budget = activeExpenseBudget;
+    if (budget == null) {
+      return null;
+    }
+    return budget.totalBudget - activeDateTotalSpent;
+  }
+
+  /// Sisa target makan utama pada [activeExpenseDate] (minimal `0`).
+  int get activeDateRemainingMealTarget {
+    final budget = activeExpenseBudget;
+    if (budget == null) {
+      return 0;
+    }
+    final remaining = budget.mealTarget - activeDateMainMealCount;
+    return remaining > 0 ? remaining : 0;
+  }
+
+  /// Bernilai `true` apabila pengeluaran pada [activeExpenseDate] melampaui
+  /// saldo harian (`Sisa Saldo < 0`).
+  bool get isActiveDateOverbudget {
+    final remaining = activeDateRemainingBalance;
+    return remaining != null && remaining < 0;
+  }
+
+  /// Batas harga per porsi berikutnya pada [activeExpenseDate] sesuai rumus:
+  /// `floor(max(sisaSaldo, 0) / max(sisaTargetMakan, 1))`.
+  /// Bernilai `0` saat *overbudget*, dan `null` bila anggaran belum diatur.
+  int? get activeDateMaxPerMeal {
+    final remaining = activeDateRemainingBalance;
+    if (remaining == null) {
+      return null;
+    }
+    return BudgetFormatter.calculateMaxPerMeal(
+      remainingBalance: remaining,
+      remainingMealTarget: activeDateRemainingMealTarget,
+    );
+  }
+
   /// Memperbarui akun pengguna aktif (misalnya ketika terjadi login/logout atau
   /// perpindahan akun pada perangkat yang sama) dan segera membersihkan state
   /// akun sebelumnya.
@@ -125,7 +209,7 @@ class BudgetProvider extends ChangeNotifier {
     }
   }
 
-  /// Memuat anggaran harian dan ringkasan pengeluaran hari ini dari SQLite
+  /// Memuat anggaran harian dan daftar pengeluaran hari ini dari SQLite
   /// lokal untuk `user_id` aktif dan tanggal hari ini (`YYYY-MM-DD`).
   Future<void> loadTodayBudget({String? userId}) async {
     final resolvedUserId = _resolveUserId(overrideUserId: userId);
@@ -144,16 +228,24 @@ class BudgetProvider extends ChangeNotifier {
         userId: resolvedUserId,
         budgetDate: dateKey,
       );
-      final expenseSummary = await _repository.getTodayExpenseSummary(
+      final expenses = await _repository.getExpensesByDate(
         userId: resolvedUserId,
         budgetDate: dateKey,
       );
 
       _todayBudget = budget;
-      _todayExpenseSummary = expenseSummary;
+      _todayExpenses = expenses;
+      _todayExpenseSummary = TodayExpenseSummary.fromExpenses(expenses);
       _loadedUserId = resolvedUserId;
       _loadedDate = dateKey;
       _hasInitialized = true;
+
+      if (_selectedExpenseDate == null || _selectedExpenseDate == dateKey) {
+        _selectedExpenseDate = dateKey;
+        _selectedDateBudget = budget;
+        _selectedDateExpenses = expenses;
+        _loadedExpenseUserId = resolvedUserId;
+      }
     } on BudgetStorageException catch (error) {
       _errorMessage = error.message;
     } catch (_) {
@@ -204,16 +296,23 @@ class BudgetProvider extends ChangeNotifier {
         mealTarget: mealTarget,
         maxPerMeal: initialMaxPerMeal,
       );
-      final expenseSummary = await _repository.getTodayExpenseSummary(
+      final expenses = await _repository.getExpensesByDate(
         userId: resolvedUserId,
         budgetDate: dateKey,
       );
 
       _todayBudget = savedBudget;
-      _todayExpenseSummary = expenseSummary;
+      _todayExpenses = expenses;
+      _todayExpenseSummary = TodayExpenseSummary.fromExpenses(expenses);
       _loadedUserId = resolvedUserId;
       _loadedDate = dateKey;
       _hasInitialized = true;
+
+      if (_selectedExpenseDate == dateKey) {
+        _selectedDateBudget = savedBudget;
+        _selectedDateExpenses = expenses;
+        _loadedExpenseUserId = resolvedUserId;
+      }
       return true;
     } on BudgetStorageException catch (error) {
       _errorMessage = error.message;
@@ -224,6 +323,212 @@ class BudgetProvider extends ChangeNotifier {
       return false;
     } finally {
       _isSaving = false;
+      notifyListeners();
+    }
+  }
+
+  /// Memuat anggaran dan daftar pengeluaran makan pada tanggal tertentu
+  /// (`budgetDate`, default hari ini) untuk `user_id` aktif.
+  Future<void> loadExpensesForDate({
+    String? budgetDate,
+    String? userId,
+  }) async {
+    final resolvedUserId = _resolveUserId(overrideUserId: userId);
+    final targetDate = _normalizeDateKey(budgetDate) ?? todayDateKey;
+
+    if (_loadedExpenseUserId != resolvedUserId ||
+        _selectedExpenseDate != targetDate) {
+      _selectedExpenseDate = targetDate;
+      _selectedDateBudget = null;
+      _selectedDateExpenses = <DailyExpense>[];
+    }
+
+    _isLoadingExpenses = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final budget = await _repository.getDailyBudget(
+        userId: resolvedUserId,
+        budgetDate: targetDate,
+      );
+      final expenses = await _repository.getExpensesByDate(
+        userId: resolvedUserId,
+        budgetDate: targetDate,
+      );
+
+      _selectedExpenseDate = targetDate;
+      _selectedDateBudget = budget;
+      _selectedDateExpenses = expenses;
+      _loadedExpenseUserId = resolvedUserId;
+
+      if (targetDate == todayDateKey) {
+        _todayBudget = budget;
+        _todayExpenses = expenses;
+        _todayExpenseSummary = TodayExpenseSummary.fromExpenses(expenses);
+        _loadedUserId = resolvedUserId;
+        _loadedDate = targetDate;
+        _hasInitialized = true;
+      }
+    } on BudgetStorageException catch (error) {
+      _errorMessage = error.message;
+    } catch (_) {
+      _errorMessage =
+          'Terjadi kendala saat memuat catatan pengeluaran dari penyimpanan lokal. Silakan coba lagi.';
+    } finally {
+      _isLoadingExpenses = false;
+      notifyListeners();
+    }
+  }
+
+  /// Mencatat pengeluaran makan harian ke SQLite `daily_expenses` untuk
+  /// `user_id` aktif dan `budgetDate` terkait, lalu menghitung ulang sisa
+  /// saldo, sisa target makan, dan batas porsi berikutnya.
+  ///
+  /// Pencatatan tetap diizinkan meskipun `daily_budgets` belum diatur maupun
+  /// ketika transaksi mengakibatkan kondisi *overbudget* (`Sisa Saldo < 0`).
+  Future<bool> addExpense({
+    required String warungName,
+    required String menuName,
+    required int amount,
+    required String mealSession,
+    String? note,
+    String? budgetDate,
+    String? userId,
+  }) async {
+    final cleanWarung = warungName.trim();
+    final cleanMenu = menuName.trim();
+    final cleanSession = mealSession.trim();
+
+    if (cleanWarung.isEmpty) {
+      _errorMessage = 'Nama warung wajib diisi.';
+      notifyListeners();
+      return false;
+    }
+    if (cleanMenu.isEmpty) {
+      _errorMessage = 'Nama menu wajib diisi.';
+      notifyListeners();
+      return false;
+    }
+    if (amount <= 0) {
+      _errorMessage = 'Nominal pengeluaran wajib lebih besar dari Rp0.';
+      notifyListeners();
+      return false;
+    }
+    if (!AppConstants.mealSessions.contains(cleanSession)) {
+      _errorMessage =
+          'Pilihan sesi makan tidak valid. Pilih Sarapan, Makan Siang, Makan Malam, atau Jajan.';
+      notifyListeners();
+      return false;
+    }
+
+    final resolvedUserId = _resolveUserId(overrideUserId: userId);
+    final targetDate = _normalizeDateKey(budgetDate) ?? activeExpenseDate;
+
+    _isSavingExpense = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.addExpense(
+        userId: resolvedUserId,
+        budgetDate: targetDate,
+        warungName: cleanWarung,
+        menuName: cleanMenu,
+        amount: amount,
+        mealSession: cleanSession,
+        note: note?.trim(),
+      );
+
+      final budget = await _repository.getDailyBudget(
+        userId: resolvedUserId,
+        budgetDate: targetDate,
+      );
+      final expenses = await _repository.getExpensesByDate(
+        userId: resolvedUserId,
+        budgetDate: targetDate,
+      );
+
+      _selectedExpenseDate = targetDate;
+      _selectedDateBudget = budget;
+      _selectedDateExpenses = expenses;
+      _loadedExpenseUserId = resolvedUserId;
+
+      if (targetDate == todayDateKey) {
+        _todayBudget = budget;
+        _todayExpenses = expenses;
+        _todayExpenseSummary = TodayExpenseSummary.fromExpenses(expenses);
+        _loadedUserId = resolvedUserId;
+        _loadedDate = targetDate;
+        _hasInitialized = true;
+      }
+
+      return true;
+    } on BudgetStorageException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (_) {
+      _errorMessage =
+          'Gagal menyimpan pengeluaran makan ke penyimpanan lokal. Silakan coba lagi.';
+      return false;
+    } finally {
+      _isSavingExpense = false;
+      notifyListeners();
+    }
+  }
+
+  /// Menghapus transaksi pengeluaran milik `user_id` aktif di SQLite lalu
+  /// menyinkronkan ulang ringkasan saldo dan batas porsi.
+  Future<bool> deleteExpense({
+    required int expenseId,
+    String? budgetDate,
+    String? userId,
+  }) async {
+    final resolvedUserId = _resolveUserId(overrideUserId: userId);
+    final targetDate = _normalizeDateKey(budgetDate) ?? activeExpenseDate;
+
+    _isSavingExpense = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.deleteExpense(
+        userId: resolvedUserId,
+        expenseId: expenseId,
+      );
+
+      final budget = await _repository.getDailyBudget(
+        userId: resolvedUserId,
+        budgetDate: targetDate,
+      );
+      final expenses = await _repository.getExpensesByDate(
+        userId: resolvedUserId,
+        budgetDate: targetDate,
+      );
+
+      _selectedExpenseDate = targetDate;
+      _selectedDateBudget = budget;
+      _selectedDateExpenses = expenses;
+      _loadedExpenseUserId = resolvedUserId;
+
+      if (targetDate == todayDateKey) {
+        _todayBudget = budget;
+        _todayExpenses = expenses;
+        _todayExpenseSummary = TodayExpenseSummary.fromExpenses(expenses);
+        _loadedUserId = resolvedUserId;
+        _loadedDate = targetDate;
+        _hasInitialized = true;
+      }
+      return true;
+    } on BudgetStorageException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (_) {
+      _errorMessage =
+          'Gagal menghapus catatan pengeluaran dari penyimpanan lokal. Silakan coba lagi.';
+      return false;
+    } finally {
+      _isSavingExpense = false;
       notifyListeners();
     }
   }
@@ -239,7 +544,12 @@ class BudgetProvider extends ChangeNotifier {
 
   void _resetStateForContextChange() {
     _todayBudget = null;
+    _todayExpenses = <DailyExpense>[];
     _todayExpenseSummary = const TodayExpenseSummary.empty();
+    _selectedExpenseDate = null;
+    _selectedDateBudget = null;
+    _selectedDateExpenses = <DailyExpense>[];
+    _loadedExpenseUserId = null;
     _errorMessage = null;
     _loadedUserId = null;
     _loadedDate = null;
@@ -269,5 +579,13 @@ class BudgetProvider extends ChangeNotifier {
       return null;
     }
     return trimmed;
+  }
+
+  static String? _normalizeDateKey(String? dateKey) {
+    final parsed = BudgetFormatter.tryParseIsoDate(dateKey);
+    if (parsed == null) {
+      return null;
+    }
+    return BudgetFormatter.formatIsoDate(parsed);
   }
 }

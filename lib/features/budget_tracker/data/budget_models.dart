@@ -88,6 +88,98 @@ class DailyBudget {
   }
 }
 
+/// Model data transaksi pengeluaran makan harian (`daily_expenses`) yang
+/// tersimpan offline di SQLite lokal dan terisolasi per `user_id`.
+class DailyExpense {
+  const DailyExpense({
+    this.id,
+    required this.userId,
+    required this.budgetDate,
+    required this.warungName,
+    required this.menuName,
+    required this.amount,
+    required this.mealSession,
+    this.note,
+    required this.createdAt,
+  });
+
+  static const String snackSessionName = 'Jajan';
+
+  final int? id;
+  final String userId;
+  final String budgetDate;
+  final String warungName;
+  final String menuName;
+  final int amount;
+  final String mealSession;
+  final String? note;
+  final DateTime createdAt;
+
+  /// Bernilai `true` bila sesi adalah `Jajan` (hanya mengurangi sisa saldo,
+  /// tidak mengurangi sisa target makan utama).
+  bool get isSnackSession =>
+      mealSession.trim().toLowerCase() == snackSessionName.toLowerCase();
+
+  /// Bernilai `true` bila sesi adalah makan utama (`Sarapan`, `Makan Siang`,
+  /// `Makan Malam`) yang mengurangi sisa saldo sekaligus sisa target makan.
+  bool get isMainMealSession => !isSnackSession;
+
+  factory DailyExpense.fromMap(Map<String, Object?> map) {
+    final rawNote = (map['note'] as String?)?.trim();
+    return DailyExpense(
+      id: map['id'] as int?,
+      userId: (map['user_id'] as String?) ?? '',
+      budgetDate: (map['budget_date'] as String?) ?? '',
+      warungName: (map['warung_name'] as String?) ?? '',
+      menuName: (map['menu_name'] as String?) ?? '',
+      amount: (map['amount'] as int?) ?? 0,
+      mealSession: (map['meal_session'] as String?) ?? 'Makan Siang',
+      note: (rawNote == null || rawNote.isEmpty) ? null : rawNote,
+      createdAt:
+          DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+          DateTime.now(),
+    );
+  }
+
+  Map<String, Object?> toMap() {
+    return <String, Object?>{
+      if (id != null) 'id': id,
+      'user_id': userId,
+      'budget_date': budgetDate,
+      'warung_name': warungName,
+      'menu_name': menuName,
+      'amount': amount,
+      'meal_session': mealSession,
+      'note': note,
+      'created_at': createdAt.toIso8601String(),
+    };
+  }
+
+  DailyExpense copyWith({
+    int? id,
+    String? userId,
+    String? budgetDate,
+    String? warungName,
+    String? menuName,
+    int? amount,
+    String? mealSession,
+    String? note,
+    DateTime? createdAt,
+  }) {
+    return DailyExpense(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      budgetDate: budgetDate ?? this.budgetDate,
+      warungName: warungName ?? this.warungName,
+      menuName: menuName ?? this.menuName,
+      amount: amount ?? this.amount,
+      mealSession: mealSession ?? this.mealSession,
+      note: note ?? this.note,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+}
+
 /// Ringkasan pengeluaran makan harian pada satu tanggal untuk kebutuhan
 /// kalkulasi dinamis Smart Budget Matcher:
 /// - Sesi makan utama (`Sarapan`, `Makan Siang`, `Makan Malam`) mengurangi
@@ -104,6 +196,27 @@ class TodayExpenseSummary {
     : totalExpense = 0,
       mainMealCount = 0,
       snackCount = 0;
+
+  factory TodayExpenseSummary.fromExpenses(List<DailyExpense> expenses) {
+    var totalExpense = 0;
+    var mainMealCount = 0;
+    var snackCount = 0;
+
+    for (final item in expenses) {
+      totalExpense += item.amount;
+      if (item.isSnackSession) {
+        snackCount += 1;
+      } else {
+        mainMealCount += 1;
+      }
+    }
+
+    return TodayExpenseSummary(
+      totalExpense: totalExpense,
+      mainMealCount: mainMealCount,
+      snackCount: snackCount,
+    );
+  }
 
   final int totalExpense;
   final int mainMealCount;
@@ -124,6 +237,7 @@ class BudgetFormatter {
   );
 
   static final DateFormat _isoDateFormat = DateFormat('yyyy-MM-dd');
+  static final DateFormat _timeFormat = DateFormat('HH:mm');
 
   static const List<String> _indonesianDays = <String>[
     'Senin',
@@ -161,6 +275,16 @@ class BudgetFormatter {
   /// Memformat [DateTime] menjadi kunci tanggal ISO `'YYYY-MM-DD'`.
   static String formatIsoDate(DateTime date) => _isoDateFormat.format(date);
 
+  /// Mem-parse string tanggal ISO `'YYYY-MM-DD'` menjadi [DateTime],
+  /// mengembalikan `null` jika format tidak valid.
+  static DateTime? tryParseIsoDate(String? isoDate) {
+    final trimmed = isoDate?.trim();
+    if (trimmed == null || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(trimmed)) {
+      return null;
+    }
+    return DateTime.tryParse(trimmed);
+  }
+
   /// Memformat [DateTime] menjadi tampilan tanggal Bahasa Indonesia yang aman
   /// tanpa memerlukan `initializeDateFormatting`.
   static String formatDisplayDate(DateTime date) {
@@ -168,6 +292,18 @@ class BudgetFormatter {
     final monthName = _indonesianMonths[date.month - 1];
     return '$dayName, ${date.day} $monthName ${date.year}';
   }
+
+  /// Memformat string tanggal ISO `'YYYY-MM-DD'` ke tampilan Bahasa Indonesia.
+  static String formatDisplayDateFromIso(String isoDate) {
+    final parsed = tryParseIsoDate(isoDate);
+    if (parsed == null) {
+      return isoDate;
+    }
+    return formatDisplayDate(parsed);
+  }
+
+  /// Memformat waktu transaksi menjadi `'HH:mm'` (misal `'12:30'`).
+  static String formatTime(DateTime dateTime) => _timeFormat.format(dateTime);
 
   /// Menghitung batas harga per porsi sesuai rumus PRD:
   /// `floor(max(sisaSaldo, 0) / max(sisaTargetMakan, 1))`.
