@@ -1,0 +1,40 @@
+# AI-Log — Anggota 2: I Ketut Darmawan Wirakusuma (`2415051021`) — Warung Kere Hore
+
+- **NIM / Nama:** `2415051021` — I Ketut Darmawan Wirakusuma
+- **Username GitHub:** `@Darmaxfubuki`
+- **Branch Kerja:** `feat/anggota2-budget`
+- **Modul & Task:** `lib/features/budget_tracker/` (`TASK-04`, `TASK-05`, `TASK-06`)
+
+Dokumen ini mencatat riwayat otomatis setiap eksekusi perintah dan perubahan file oleh agen AI sesuai aturan **AI-Log** pada `AGENTS.md` bagian 7.
+
+---
+
+## 2026-12-16 | TASK-04 - Kalkulator Saldo Harian (Smart Budget Matcher)
+- **Prompt Asli:** "Baca terlebih dahulu file AGENTS.md, docs/PRD.md, docs/ARCHITECTURE.md, dan docs/TASKS.md khusus untuk bagian Anggota 2 (I Ketut Darmawan Wirakusuma - 2415051021).
+
+Kerjakan HANYA 1 Task yaitu TASK-04 — Screen 4: Kalkulator Saldo Harian (Smart Budget Matcher) pada modul lib/features/budget_tracker/. Dilarang mengerjakan TASK-05 atau TASK-06 pada prompt ini.
+
+Aturan & Spesifikasi Wajib:
+1. Arsitektur Berlapis:
+   - Buat/perbarui kontrak abstrak BudgetRepository dan implementasi lokalnya (LocalBudgetRepository) di lib/features/budget_tracker/data/budget_repository.dart yang mengakses SqliteHelper (cek lib/core/database/sqlite_helper.dart dan model di lib/core/models/).
+   - Buat/perbarui BudgetProvider (ChangeNotifier) di lib/features/budget_tracker/providers/budget_provider.dart yang menerima BudgetRepository lewat constructor. Ekspos getter `int? get activeMaxPerMeal` agar bisa dibaca oleh modul katalog warung.
+   - Buat/perbarui UI di lib/features/budget_tracker/screens/budget_calculator_screen.dart. DILARANG ada import sqflite atau supabase_flutter langsung di dalam file *_screen.dart.
+2. Logika Bisnis & SQLite (daily_budgets):
+   - Form input Saldo Makan Harian (Rp, wajib > 0) dan Target Frekuensi Makan (wajib >= 1).
+   - Simpan data secara upsert berdasarkan (user_id aktif, tanggal hari ini YYYY-MM-DD) ke tabel SQLite daily_budgets agar terisolasi multi-akun dan berjalan 100% offline.
+   - Hitung batas harga per porsi dengan rumus: floor(max(sisaSaldo, 0) / max(sisaTargetMakan, 1)) dan format seluruh nominal Rupiah menggunakan paket intl (contoh: Rp10.000).
+   - Sediakan tombol pintas untuk mencari warung sesuai batas porsi (mengarahkan ke katalog/filter dengan membawa nilai activeMaxPerMeal sesuai kontrak AppRoutes), serta tombol navigasi ke Screen 5 (/add-expense) dan Screen 6 (/budget-history).
+3. Kualitas UI (4 State Wajib):
+   - Validasi input ketat (tolak angka 0, negatif, kosong, atau non-angka).
+   - State loading saat memuat/menyimpan ke SQLite.
+   - Empty state informatif jika anggaran hari ini belum diatur.
+   - Pesan error ramah pengguna dalam Bahasa Indonesia jika operasi SQLite gagal.
+4. Batasan Folder & AI-Log:
+   - HANYA ubah/buat file di dalam lib/features/budget_tracker/ dan catat log prompt, ringkasan perubahan, serta bagian verifikasi mahasiswa untuk TASK-04 ke dalam file docs/ai-log/2415051021_I_Ketut_Darmawan_Wirakusuma.md.
+   - Jangan mengubah file di dalam folder lib/features/ milik anggota lain dan jangan hardcode kredensial Supabase."
+- **Tindakan Agen:**
+  - Membuat model `DailyBudget`, `TodayExpenseSummary`, utilitas format Rupiah (`intl`) & rumus batas porsi (`BudgetFormatter`), serta kontrak `BudgetRoutes` di `lib/features/budget_tracker/data/budget_models.dart`.
+  - Membuat kontrak `BudgetRepository` dan `LocalBudgetRepository` dengan upsert SQLite offline berbasis `(user_id, YYYY-MM-DD)` dan guard kompatibilitas skema `user_id` di `lib/features/budget_tracker/data/budget_repository.dart`.
+  - Membuat `BudgetProvider` (`ChangeNotifier`) dengan injeksi `BudgetRepository`, isolasi multi-akun, dan getter `int? get activeMaxPerMeal` di `lib/features/budget_tracker/providers/budget_provider.dart`.
+  - Membuat UI `BudgetCalculatorScreen` sesuai Design System `AppTheme` (4 state wajib, tombol pintas cari warung `/warung-filter`, serta navigasi `/add-expense` & `/budget-history`) di `lib/features/budget_tracker/screens/budget_calculator_screen.dart`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
