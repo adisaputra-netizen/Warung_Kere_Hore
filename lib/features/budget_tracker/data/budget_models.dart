@@ -225,6 +225,99 @@ class TodayExpenseSummary {
   int get totalTransactions => mainMealCount + snackCount;
 }
 
+/// Status rekap saldo harian berdasarkan perbandingan total anggaran dan
+/// total pengeluaran pada satu tanggal.
+enum DailyRecapStatus {
+  hemat('Hemat'),
+  pas('Pas'),
+  overbudget('Overbudget'),
+  belumDiatur('Tanpa Budget');
+
+  const DailyRecapStatus(this.label);
+
+  final String label;
+}
+
+/// Model gabungan rekap harian dari tabel `daily_budgets` dan `daily_expenses`
+/// untuk satu tanggal (`YYYY-MM-DD`) milik `user_id` aktif.
+class DailyBudgetRecap {
+  const DailyBudgetRecap({
+    required this.budgetDate,
+    this.budget,
+    required this.expenses,
+  });
+
+  final String budgetDate;
+  final DailyBudget? budget;
+  final List<DailyExpense> expenses;
+
+  TodayExpenseSummary get expenseSummary =>
+      TodayExpenseSummary.fromExpenses(expenses);
+
+  int get totalExpense => expenseSummary.totalExpense;
+
+  int get mainMealCount => expenseSummary.mainMealCount;
+
+  int get snackCount => expenseSummary.snackCount;
+
+  int? get totalBudget => budget?.totalBudget;
+
+  int? get mealTarget => budget?.mealTarget;
+
+  /// Sisa saldo harian (`totalBudget - totalExpense`), bernilai `null` bila
+  /// anggaran belum diatur pada tanggal tersebut.
+  int? get remainingBalance {
+    final currentBudget = budget;
+    if (currentBudget == null) {
+      return null;
+    }
+    return currentBudget.totalBudget - totalExpense;
+  }
+
+  /// Sisa target makan utama pada tanggal tersebut (minimal `0`).
+  int get remainingMealTarget {
+    final currentBudget = budget;
+    if (currentBudget == null) {
+      return 0;
+    }
+    final remaining = currentBudget.mealTarget - mainMealCount;
+    return remaining > 0 ? remaining : 0;
+  }
+
+  /// Batas harga per porsi pada tanggal tersebut sesuai rumus PRD.
+  int? get maxPerMeal {
+    final remaining = remainingBalance;
+    if (remaining == null) {
+      return null;
+    }
+    return BudgetFormatter.calculateMaxPerMeal(
+      remainingBalance: remaining,
+      remainingMealTarget: remainingMealTarget,
+    );
+  }
+
+  /// Status rekap harian:
+  /// - `'Hemat'` jika sisa saldo `> 0`
+  /// - `'Pas'` jika sisa saldo `== 0`
+  /// - `'Overbudget'` jika sisa saldo `< 0`
+  /// - `'Tanpa Budget'` jika anggaran tanggal tersebut belum diatur
+  DailyRecapStatus get status {
+    final remaining = remainingBalance;
+    if (remaining == null) {
+      return DailyRecapStatus.belumDiatur;
+    }
+    if (remaining > 0) {
+      return DailyRecapStatus.hemat;
+    }
+    if (remaining == 0) {
+      return DailyRecapStatus.pas;
+    }
+    return DailyRecapStatus.overbudget;
+  }
+
+  String get statusLabel => status.label;
+}
+
 /// Utilitas kalkulasi dan pemformatan nominal Rupiah (`intl`) serta tanggal
 /// pada modul `budget_tracker`.
 class BudgetFormatter {

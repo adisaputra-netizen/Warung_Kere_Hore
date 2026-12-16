@@ -75,6 +75,14 @@ abstract interface class BudgetRepository {
     required String userId,
     required String budgetDate,
   });
+
+  /// Mengambil daftar riwayat gabungan harian (`daily_budgets` + `daily_expenses`)
+  /// milik `user_id` aktif, dengan filter rentang tanggal opsional (`YYYY-MM-DD`).
+  Future<List<DailyBudgetRecap>> getBudgetHistory({
+    required String userId,
+    String? startDate,
+    String? endDate,
+  });
 }
 
 /// Implementasi lokal [BudgetRepository] yang mengakses SQLite melalui
@@ -374,6 +382,86 @@ class LocalBudgetRepository implements BudgetRepository {
       budgetDate: budgetDate,
     );
     return TodayExpenseSummary.fromExpenses(expenses);
+  }
+
+  @override
+  Future<List<DailyBudgetRecap>> getBudgetHistory({
+    required String userId,
+    String? startDate,
+    String? endDate,
+  }) async {
+    try {
+      final db = await _getPreparedDatabase();
+
+      final whereClauses = <String>['user_id = ?'];
+      final whereArgs = <Object>[userId];
+
+      final cleanStart = startDate.trimOrNull();
+      final cleanEnd = endDate.trimOrNull();
+
+      if (cleanStart != null) {
+        whereClauses.add('budget_date >= ?');
+        whereArgs.add(cleanStart);
+      }
+      if (cleanEnd != null) {
+        whereClauses.add('budget_date <= ?');
+        whereArgs.add(cleanEnd);
+      }
+
+      final whereSql = whereClauses.join(' AND ');
+
+      final budgetRows = await db.query(
+        SqliteHelper.tableDailyBudgets,
+        where: whereSql,
+        whereArgs: whereArgs,
+        orderBy: 'budget_date DESC',
+      );
+      final expenseRows = await db.query(
+        SqliteHelper.tableDailyExpenses,
+        where: whereSql,
+        whereArgs: whereArgs,
+        orderBy: 'budget_date DESC, created_at DESC, id DESC',
+      );
+
+      final budgetsByDate = <String, DailyBudget>{};
+      for (final row in budgetRows) {
+        final budget = DailyBudget.fromMap(row);
+        budgetsByDate[budget.budgetDate] = budget;
+      }
+
+      final expensesByDate = <String, List<DailyExpense>>{};
+      for (final row in expenseRows) {
+        final expense = DailyExpense.fromMap(row);
+        expensesByDate
+            .putIfAbsent(expense.budgetDate, () => <DailyExpense>[])
+            .add(expense);
+      }
+
+      final allDates = <String>{
+        ...budgetsByDate.keys,
+        ...expensesByDate.keys,
+      }.toList()
+        ..sort((String a, String b) => b.compareTo(a));
+
+      return allDates
+          .map(
+            (String date) => DailyBudgetRecap(
+              budgetDate: date,
+              budget: budgetsByDate[date],
+              expenses: List<DailyExpense>.unmodifiable(
+                expensesByDate[date] ?? const <DailyExpense>[],
+              ),
+            ),
+          )
+          .toList(growable: false);
+    } on BudgetStorageException {
+      rethrow;
+    } catch (error) {
+      throw BudgetStorageException(
+        'Gagal memuat riwayat saldo harian dari penyimpanan lokal.',
+        error,
+      );
+    }
   }
 
   /// Memastikan tabel `daily_budgets` dan `daily_expenses` mendukung isolasi

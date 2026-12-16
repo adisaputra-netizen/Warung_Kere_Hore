@@ -34,10 +34,18 @@ class BudgetProvider extends ChangeNotifier {
   DailyBudget? _selectedDateBudget;
   List<DailyExpense> _selectedDateExpenses = <DailyExpense>[];
 
+  List<DailyBudgetRecap> _historyRecaps = <DailyBudgetRecap>[];
+  String? _historyStartDate;
+  String? _historyEndDate;
+  String? _loadedHistoryUserId;
+  String? _historyValidationError;
+  int? _deletingExpenseId;
+
   bool _isLoading = false;
   bool _isSaving = false;
   bool _isLoadingExpenses = false;
   bool _isSavingExpense = false;
+  bool _isLoadingHistory = false;
   bool _hasInitialized = false;
   String? _errorMessage;
 
@@ -56,8 +64,19 @@ class BudgetProvider extends ChangeNotifier {
 
   bool get isSavingExpense => _isSavingExpense;
 
+  bool get isLoadingHistory => _isLoadingHistory;
+
+  int? get deletingExpenseId => _deletingExpenseId;
+
+  bool get isDeletingExpense => _deletingExpenseId != null;
+
   bool get isBusy =>
-      _isLoading || _isSaving || _isLoadingExpenses || _isSavingExpense;
+      _isLoading ||
+      _isSaving ||
+      _isLoadingExpenses ||
+      _isSavingExpense ||
+      _isLoadingHistory ||
+      isDeletingExpense;
 
   bool get hasInitialized => _hasInitialized;
 
@@ -190,6 +209,40 @@ class BudgetProvider extends ChangeNotifier {
       remainingMealTarget: activeDateRemainingMealTarget,
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // State untuk Screen 6 (Riwayat & Rekap Saldo Harian)
+  // ---------------------------------------------------------------------------
+
+  /// Daftar rekap harian gabungan (`daily_budgets` & `daily_expenses`) milik
+  /// `user_id` aktif yang sesuai dengan filter rentang tanggal.
+  List<DailyBudgetRecap> get historyRecaps =>
+      List<DailyBudgetRecap>.unmodifiable(_historyRecaps);
+
+  String? get historyStartDate => _historyStartDate;
+
+  String? get historyEndDate => _historyEndDate;
+
+  String? get historyValidationError => _historyValidationError;
+
+  bool get hasActiveHistoryFilter =>
+      _historyStartDate != null || _historyEndDate != null;
+
+  int get historyTotalBudget => _historyRecaps.fold<int>(
+    0,
+    (int total, DailyBudgetRecap recap) => total + (recap.totalBudget ?? 0),
+  );
+
+  int get historyTotalSpent => _historyRecaps.fold<int>(
+    0,
+    (int total, DailyBudgetRecap recap) => total + recap.totalExpense,
+  );
+
+  int get historyOverbudgetDays => _historyRecaps
+      .where(
+        (DailyBudgetRecap recap) => recap.status == DailyRecapStatus.overbudget,
+      )
+      .length;
 
   /// Memperbarui akun pengguna aktif (misalnya ketika terjadi login/logout atau
   /// perpindahan akun pada perangkat yang sama) dan segera membersihkan state
@@ -533,6 +586,199 @@ class BudgetProvider extends ChangeNotifier {
     }
   }
 
+  /// Memvalidasi rentang tanggal (`startDate <= endDate`).
+  /// Mengembalikan pesan error dalam Bahasa Indonesia jika tidak valid, atau
+  /// `null` bila rentang tanggal valid.
+  String? validateDateRange({String? startDate, String? endDate}) {
+    final rawStart = startDate?.trim();
+    final rawEnd = endDate?.trim();
+
+    DateTime? parsedStart;
+    if (rawStart != null && rawStart.isNotEmpty) {
+      parsedStart = BudgetFormatter.tryParseIsoDate(rawStart);
+      if (parsedStart == null) {
+        return 'Format Tanggal Mulai tidak valid (gunakan YYYY-MM-DD).';
+      }
+    }
+
+    DateTime? parsedEnd;
+    if (rawEnd != null && rawEnd.isNotEmpty) {
+      parsedEnd = BudgetFormatter.tryParseIsoDate(rawEnd);
+      if (parsedEnd == null) {
+        return 'Format Tanggal Akhir tidak valid (gunakan YYYY-MM-DD).';
+      }
+    }
+
+    if (parsedStart != null &&
+        parsedEnd != null &&
+        parsedStart.isAfter(parsedEnd)) {
+      return 'Tanggal mulai tidak boleh lebih besar dari tanggal akhir.';
+    }
+
+    return null;
+  }
+
+  /// Memuat riwayat gabungan harian (`daily_budgets` & `daily_expenses`) milik
+  /// `user_id` aktif dari SQLite lokal sesuai rentang tanggal filter.
+  ///
+  /// Mengembalikan `false` jika validasi rentang tanggal gagal atau terjadi
+  /// kesalahan pembacaan SQLite.
+  Future<bool> loadBudgetHistory({
+    String? startDate,
+    String? endDate,
+    bool useCurrentFilter = false,
+    String? userId,
+  }) async {
+    final resolvedUserId = _resolveUserId(overrideUserId: userId);
+    final effectiveStart = useCurrentFilter ? _historyStartDate : startDate;
+    final effectiveEnd = useCurrentFilter ? _historyEndDate : endDate;
+
+    final validationError = validateDateRange(
+      startDate: effectiveStart,
+      endDate: effectiveEnd,
+    );
+    if (validationError != null) {
+      _historyValidationError = validationError;
+      notifyListeners();
+      return false;
+    }
+
+    final normalizedStart = _normalizeDateKey(effectiveStart);
+    final normalizedEnd = _normalizeDateKey(effectiveEnd);
+
+    if (_loadedHistoryUserId != resolvedUserId) {
+      _historyRecaps = <DailyBudgetRecap>[];
+    }
+
+    _historyStartDate = normalizedStart;
+    _historyEndDate = normalizedEnd;
+    _historyValidationError = null;
+    _isLoadingHistory = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final recaps = await _repository.getBudgetHistory(
+        userId: resolvedUserId,
+        startDate: normalizedStart,
+        endDate: normalizedEnd,
+      );
+      _historyRecaps = recaps;
+      _loadedHistoryUserId = resolvedUserId;
+      return true;
+    } on BudgetStorageException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (_) {
+      _errorMessage =
+          'Terjadi kendala saat memuat riwayat saldo harian dari penyimpanan lokal. Silakan coba lagi.';
+      return false;
+    } finally {
+      _isLoadingHistory = false;
+      notifyListeners();
+    }
+  }
+
+  /// Menghapus filter rentang tanggal pada riwayat lalu memuat seluruh rekap
+  /// harian milik `user_id` aktif.
+  Future<void> resetHistoryFilter({String? userId}) async {
+    _historyStartDate = null;
+    _historyEndDate = null;
+    _historyValidationError = null;
+    await loadBudgetHistory(
+      startDate: null,
+      endDate: null,
+      userId: userId,
+    );
+  }
+
+  /// Menghapus transaksi pengeluaran dari halaman Riwayat (Screen 6) berdasarkan
+  /// `id` dan `user_id` aktif, lalu otomatis memperbarui total pengeluaran,
+  /// sisa saldo, status rekap tanggal tersebut, serta saldo hari ini.
+  Future<bool> deleteHistoryExpense({
+    required DailyExpense expense,
+    String? userId,
+  }) async {
+    final expenseId = expense.id;
+    if (expenseId == null) {
+      _errorMessage =
+          'Transaksi tidak memiliki ID yang valid sehingga tidak dapat dihapus.';
+      notifyListeners();
+      return false;
+    }
+
+    final resolvedUserId = _resolveUserId(overrideUserId: userId);
+    _deletingExpenseId = expenseId;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.deleteExpense(
+        userId: resolvedUserId,
+        expenseId: expenseId,
+      );
+
+      final updatedHistory = await _repository.getBudgetHistory(
+        userId: resolvedUserId,
+        startDate: _historyStartDate,
+        endDate: _historyEndDate,
+      );
+      _historyRecaps = updatedHistory;
+      _loadedHistoryUserId = resolvedUserId;
+
+      if (expense.budgetDate == todayDateKey) {
+        final todayBudget = await _repository.getDailyBudget(
+          userId: resolvedUserId,
+          budgetDate: todayDateKey,
+        );
+        final todayExpenses = await _repository.getExpensesByDate(
+          userId: resolvedUserId,
+          budgetDate: todayDateKey,
+        );
+        _todayBudget = todayBudget;
+        _todayExpenses = todayExpenses;
+        _todayExpenseSummary = TodayExpenseSummary.fromExpenses(todayExpenses);
+        _loadedUserId = resolvedUserId;
+        _loadedDate = todayDateKey;
+      }
+
+      if (_selectedExpenseDate == expense.budgetDate) {
+        final dateBudget = await _repository.getDailyBudget(
+          userId: resolvedUserId,
+          budgetDate: expense.budgetDate,
+        );
+        final dateExpenses = await _repository.getExpensesByDate(
+          userId: resolvedUserId,
+          budgetDate: expense.budgetDate,
+        );
+        _selectedDateBudget = dateBudget;
+        _selectedDateExpenses = dateExpenses;
+        _loadedExpenseUserId = resolvedUserId;
+      }
+
+      return true;
+    } on BudgetStorageException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (_) {
+      _errorMessage =
+          'Gagal menghapus transaksi dari riwayat lokal. Silakan coba lagi.';
+      return false;
+    } finally {
+      _deletingExpenseId = null;
+      notifyListeners();
+    }
+  }
+
+  /// Menghapus pesan validasi filter tanggal pada halaman Riwayat.
+  void clearHistoryValidationError() {
+    if (_historyValidationError == null) {
+      return;
+    }
+    _historyValidationError = null;
+    notifyListeners();
+  }
+
   /// Menghapus pesan error aktif dari state UI.
   void clearError() {
     if (_errorMessage == null) {
@@ -550,6 +796,10 @@ class BudgetProvider extends ChangeNotifier {
     _selectedDateBudget = null;
     _selectedDateExpenses = <DailyExpense>[];
     _loadedExpenseUserId = null;
+    _historyRecaps = <DailyBudgetRecap>[];
+    _loadedHistoryUserId = null;
+    _historyValidationError = null;
+    _deletingExpenseId = null;
     _errorMessage = null;
     _loadedUserId = null;
     _loadedDate = null;

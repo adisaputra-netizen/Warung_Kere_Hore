@@ -68,3 +68,30 @@ Aturan & Spesifikasi Wajib:
   - Menambahkan state & logika transaksi pengeluaran per `budgetDate`, aturan sesi makan utama vs `Jajan`, kalkulasi ulang `activeMaxPerMeal`, dan status *overbudget* di `lib/features/budget_tracker/providers/budget_provider.dart`.
   - Membuat `AddExpenseScreen` sesuai Design System `AppTheme` (argumen opsional `budgetDate`, 4 state wajib, banner peringatan *overbudget*, dan daftar pengeluaran harian) di `lib/features/budget_tracker/screens/add_expense_screen.dart`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+
+
+## 2026-12-16 | TASK-06 - Riwayat & Rekap Saldo Harian
+- **Prompt Asli:** "Baca kembali AGENTS.md, docs/PRD.md, docs/ARCHITECTURE.md, dan docs/TASKS.md bagian Anggota 2 (I Ketut Darmawan Wirakusuma - 2415051021).
+
+Kerjakan HANYA 1 Task terakhir Anggota 2 yaitu TASK-06 — Screen 6: Riwayat & Rekap Saldo Harian pada modul lib/features/budget_tracker/.
+
+Aturan & Spesifikasi Wajib:
+1. Arsitektur Berlapis:
+   - Lengkapi metode query riwayat gabungan (daily_budgets & daily_expenses) dan penghapusan transaksi berdasarkan id + user_id di BudgetRepository & LocalBudgetRepository (lib/features/budget_tracker/data/budget_repository.dart).
+   - Lengkapi state filter tanggal, rekap harian, dan aksi hapus transaksi di BudgetProvider (lib/features/budget_tracker/providers/budget_provider.dart).
+   - Buat UI pada lib/features/budget_tracker/screens/budget_history_screen.dart. DILARANG ada import sqflite atau supabase_flutter di dalam *_screen.dart.
+2. Logika Bisnis & Rekap Harian:
+   - Tampilkan daftar riwayat harian milik user_id aktif yang menggabungkan data anggaran (daily_budgets) dan rincian transaksi (daily_expenses) secara 100% offline.
+   - Tampilkan total anggaran, total pengeluaran, sisa saldo, sisa target makan, dan badge status harian yang jelas: 'Hemat' (sisa saldo > 0), 'Pas' (sisa saldo == 0), atau 'Overbudget' (sisa saldo < 0), dengan format Rupiah menggunakan paket intl.
+   - Sediakan filter rentang tanggal (Tanggal Mulai dan Tanggal Akhir) dengan validasi ketat: tolak jika Tanggal Mulai > Tanggal Akhir dengan pesan error yang jelas.
+   - Sediakan aksi Hapus Transaksi (dengan dialog konfirmasi) pada item pengeluaran yang salah input; setelah dihapus, total pengeluaran, sisa saldo, dan status rekap tanggal tersebut langsung diperbarui otomatis.
+3. Kualitas UI (4 State Wajib):
+   - Validasi rentang tanggal, state loading saat membaca/menghapus data SQLite, empty state informatif saat belum ada riwayat pada rentang tanggal yang dipilih, dan pesan error ramah pengguna.
+4. Batasan Folder & AI-Log:
+   - HANYA ubah/buat file di dalam lib/features/budget_tracker/ dan tambahkan catatan log pengerjaan TASK-06 ke dalam docs/ai-log/2415051021_I_Ketut_Darmawan_Wirakusuma.md."
+- **Tindakan Agen:**
+  - Menambahkan enum `DailyRecapStatus` (`Hemat`, `Pas`, `Overbudget`, `Tanpa Budget`) dan model gabungan `DailyBudgetRecap` di `lib/features/budget_tracker/data/budget_models.dart`.
+  - Menambahkan metode `getBudgetHistory` (gabungan `daily_budgets` & `daily_expenses` per `user_id` + filter rentang tanggal) di `lib/features/budget_tracker/data/budget_repository.dart`.
+  - Menambahkan state filter tanggal, validasi `Tanggal Mulai <= Tanggal Akhir`, `loadBudgetHistory`, `resetHistoryFilter`, dan `deleteHistoryExpense` yang otomatis memperbarui rekap & saldo aktif di `lib/features/budget_tracker/providers/budget_provider.dart`.
+  - Membuat `BudgetHistoryScreen` sesuai Design System `AppTheme` (4 state wajib, filter rentang tanggal, badge status harian, dan dialog konfirmasi hapus transaksi) di `lib/features/budget_tracker/screens/budget_history_screen.dart`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
