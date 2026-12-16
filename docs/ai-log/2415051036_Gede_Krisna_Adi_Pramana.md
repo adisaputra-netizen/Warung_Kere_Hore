@@ -60,3 +60,19 @@
   - Menghapus seluruh penanda konflik Git (`<<<<<<<`, `=======`, `>>>>>>>`).
   - File diubah: `AGENTS.md`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah memastikan tidak ada konflik tersisa di `git status` dan PR siap di-merge]
+
+## 2026-12-16 | TASK-07 - Screen 7: Beranda & Eksplorasi Warung Terverifikasi
+- **Prompt Asli:** "boleh silakan buat dulu" *(melanjutkan implementasi `TASK-07`: `WarungCatalogRepository`, `WarungCatalogProvider`, dan `WarungHomeScreen` pada folder `lib/features/warung_catalog/`)*
+- **Tindakan Agen:**
+  - Membuat `WarungCatalogRepository` (kontrak abstract interface + implementasi Supabase khusus `APPROVED` dengan relasi `warung_menus` & ringkasan `reviews`), `WarungCatalogProvider` (state loading/data/empty/error, validasi pencarian, & *Smart Budget Matcher*), serta `WarungHomeScreen` sesuai penuh Design System `AppTheme`.
+  - Menjalankan `flutter analyze lib/features/warung_catalog` (terhenti di `pub get` karena Dart SDK lokal `3.13.2` sedangkan `pubspec.yaml` butuh `^3.14.3` — perlu `flutter upgrade` di laptop lokal).
+  - File dibuat: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `lib/features/warung_catalog/providers/warung_catalog_provider.dart`, `lib/features/warung_catalog/screens/warung_home_screen.dart`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah `flutter upgrade`, cek `flutter analyze` bersih, uji di HP, & paham alur Screen -> Provider -> Repository]
+
+## 2026-12-16 | TASK-07 - Perbaikan Lint & Verifikasi flutter analyze Bersih
+- **Prompt Asli:** *(lanjutan verifikasi `TASK-07` setelah pengguna menyelesaikan `flutter upgrade --force` ke Flutter 3.50.3 / Dart 3.14.3)*
+- **Tindakan Agen:**
+  - Memperbaiki 1 lint `prefer_initializing_formals` pada konstruktor `SupabaseWarungCatalogRepository` di `lib/features/warung_catalog/data/warung_catalog_repository.dart`.
+  - Menjalankan `flutter analyze lib/features/warung_catalog` → hasil **No issues found!**.
+  - File diubah: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek kode TASK-07 & paham alurnya untuk sidang]
