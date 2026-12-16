@@ -1,50 +1,53 @@
 # AGENTS.md — Aturan Wajib Agen AI (Warung Kere Hore)
 
-Dokumen ini mengunci aturan arsitektur, tampilan UI (Design System), keamanan, kolaborasi tim, dan pencatatan log yang **WAJIB** dipatuhi oleh setiap agen AI yang bekerja di repository **Warung Kere Hore** (UAS Pemrograman Mobile). Pelanggaran terhadap salah satu aturan di bawah ini tidak diperbolehkan.
+Dokumen ini mengunci aturan arsitektur, tampilan UI (Design System), keamanan, kolaborasi tim, dan pencatatan log yang **WAJIB** dipatuhi oleh setiap agen AI yang bekerja di repository **Warung Kere Hore** (UAS Pemrograman Mobile Undiksha — Alur Worksheet 11b). Pelanggaran terhadap salah satu aturan di bawah ini tidak diperbolehkan.
 
 ---
 
 ## 1. Arsitektur Wajib: `Screen -> Provider -> Repository`
 - Seluruh alur data dan logika bisnis **wajib** mengikuti pola berlapis:
-  - **Screen (`lib/features/<fitur>/screens/*_screen.dart`)**: Hanya bertanggung jawab atas tampilan UI, interaksi pengguna, dan membaca/memicu state dari `Provider`.
-  - **Provider (`lib/features/<fitur>/providers/*_provider.dart`)**: Mengelola state aplikasi (`ChangeNotifier`) dan menjembatani `Screen` dengan `Repository`.
-  - **Repository (`lib/features/<fitur>/data/*_repository.dart`)**: Satu-satunya lapisan yang diizinkan berkomunikasi dengan sumber data eksternal/lokal (Supabase, SQLite/`sqflite`, GPS, maupun penyimpanan file).
+  - **Screen (`lib/features/<fitur>/screens/*_screen.dart`)**: Hanya bertanggung jawab atas tampilan UI, interaksi pengguna, validasi input, dan membaca/memicu state dari `Provider`.
+  - **Provider (`lib/features/<fitur>/providers/*_provider.dart`)**: Mengelola state aplikasi (`ChangeNotifier`) dan menjembatani `Screen` dengan kontrak `Repository` (diinjeksi lewat constructor agar mendukung *fake repository* saat automated test).
+  - **Repository (`lib/features/<fitur>/data/*_repository.dart`)**: Satu-satunya lapisan yang diizinkan berkomunikasi dengan sumber data eksternal/lokal (Supabase, SQLite/`sqflite`, kamera, GPS, maupun penyimpanan file).
 - **LARANGAN KERAS:** File `*_screen.dart` **DILARANG** memanggil atau mengimpor klien Supabase (`Supabase.instance.client`, dll.) atau database SQLite (`sqflite`) secara langsung.
 
 ---
 
 ## 2. Standar Kualitas & State Setiap Screen
 Setiap screen yang dibuat atau dimodifikasi **wajib** menangani keempat aspek berikut secara eksplisit:
-1. **Validasi Input**: Validasi seluruh input form pengguna sebelum dikirim ke `Provider` (mis. field kosong, format tidak valid, batas nilai).
+1. **Validasi Input**: Validasi seluruh input form pengguna sebelum dikirim ke `Provider` (mis. field kosong/spasi, format tidak valid, batas nilai, konsistensi `Babi -> NON_HALAL`).
 2. **State Loading**: Tampilkan indikator pemuatan (mis. `CircularProgressIndicator` atau tombol nonaktif saat proses berjalan) agar mencegah aksi ganda.
 3. **Empty State**: Tampilkan pesan/ilustrasi informatif ketika daftar atau data kosong (bukan layar putih kosong).
-4. **Pesan Error**: Tangkap kegagalan proses dan tampilkan pesan error yang jelas dan ramah pengguna (mis. melalui `SnackBar`, teks error inline, atau tombol coba lagi).
+4. **Pesan Error**: Tangkap kegagalan proses dan tampilkan pesan error yang jelas dan ramah pengguna (mis. melalui `SnackBar`, teks error inline, atau tombol *Coba Lagi*).
 
 ---
 
-## 3. Batasan Pengerjaan Task (`docs/TASKS.md`)
+## 3. Batasan Pengerjaan Task (`docs/TASKS.md`) & Aturan Emas Pemahaman
 - Agen AI **hanya boleh mengerjakan maksimal 1 (satu) ID task** dari `docs/TASKS.md` dalam setiap prompt.
 - **DILARANG** melakukan *one-shot prompt* (mengerjakan beberapa ID task atau seluruh fitur sekaligus dalam satu eksekusi prompt).
 - Jika pengguna meminta lebih dari satu ID task dalam satu prompt, agen AI wajib menolak mengerjakan sisanya dan meminta pengguna memilih satu ID task terlebih dahulu.
+- **Aturan Emas SE:** Jangan pernah meng-commit hasil AI yang belum dipahami mahasiswa. Jika diminta, agen AI wajib menjelaskan kode baris demi baris sebelum mahasiswa melakukan commit.
+- **Konvensi Commit Git:** Setiap anggota wajib commit memakai akun GitHub pribadi pada branch masing-masing dengan menyebut ID Task (contoh: `TASK-01: implementasi login screen dan validasi`).
 
 ---
 
 ## 4. Isolasi Wilayah Kerja Antar Anggota Tim
 Struktur fitur pada `lib/features/` dibagi berdasarkan kepemilikan anggota tim:
-- `lib/features/auth_profile/`
-- `lib/features/budget_tracker/`
-- `lib/features/warung_catalog/`
-- `lib/features/warung_submit/`
-- `lib/features/review_curator/`
+- `lib/features/auth_profile/` — Anggota 1
+- `lib/features/budget_tracker/` — Anggota 2
+- `lib/features/warung_catalog/` — Anggota 3
+- `lib/features/warung_submit/` — Anggota 4
+- `lib/features/review_curator/` — Anggota 5
 
 **ATURAN ISOLASI:**
 - **DILARANG** mengubah, memindahkan, atau menghapus file apa pun di dalam folder `lib/features/` milik anggota tim lain.
+- Model data bersama (`lib/core/models/`) dan kontrak route (`lib/core/routes/`) dikelola secara terpusat sesuai kesepakatan di `docs/ARCHITECTURE.md`.
 - Jika terdapat kebutuhan integrasi lintas fitur, sampaikan kepada pengguna terlebih dahulu tanpa menyentuh folder fitur anggota lain secara sepihak.
 
 ---
 
 ## 5. Keamanan Konfigurasi & Kredensial (Anti-Hardcode)
-- **DILARANG KERAS** melakukan *hardcode* URL backend, token rahasia, atau API key di dalam kode sumber mana pun.
+- **DILARANG KERAS** melakukan *hardcode* URL backend, token rahasia, password, atau API key di dalam kode sumber maupun berkas log mana pun.
 - Kredensial Supabase **wajib** dibaca hanya melalui `--dart-define` menggunakan:
   ```dart
   const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -66,21 +69,24 @@ Seluruh 15 screen aktif dari 5 anggota tim **wajib** menerapkan Design System **
 
 ---
 
-## 7. Auto AI Log Wajib (`docs/ai-logs/anggota-1.md`)
-Setiap kali agen AI **menjalankan perintah terminal** atau **membuat/mengubah/menghapus file**, agen AI **WAJIB** langsung menambahkan catatan baru ke dalam file `docs/ai-logs/anggota-1.md` sebelum mengakhiri respons.
+## 7. Aturan Wajib Pencatatan AI-Log (Otomatis oleh Agen — Sesuai Worksheet UAS)
 
-Setiap entri log wajib memuat:
-1. **Stempel Waktu (Timestamp)**: Tanggal dan waktu lokal eksekusi (format ISO-8601 atau `YYYY-MM-DD HH:mm:ss`).
-2. **ID Task**: ID task dari `docs/TASKS.md` yang sedang dikerjakan (atau `SETUP` jika tahap persiapan awal).
-3. **Ringkasan Prompt Asli**: Intisari instruksi yang diberikan oleh pengguna pada giliran tersebut.
-4. **Daftar File yang Diubah / Perintah yang Dijalankan**: Rincian path file yang dibuat/diubah/dihapus beserta perintah penting yang dijalankan.
+Setiap kali selesai mengerjakan satu task, fitur, perbaikan bug, atau perubahan dokumen/file, agen AI **WAJIB** mengikuti aturan berikut:
+1. Agen **WAJIB** otomatis menambahkan catatan baru (*append*, jangan hapus catatan lama) ke berkas `docs/ai-log/<NIM_atau_Nama>.md` milik anggota yang sedang bekerja (bukan menumpuk 5 anggota dalam satu file yang sama; daftar nama file tiap anggota tercantum di `docs/TASKS.md`).
+2. Isi setiap catatan wajib singkat dan memuat:
+   - **Tanggal & ID Task** (misal: `2026-12-16 | TASK-01 - Login Screen`)
+   - **Prompt Asli:** *(salin persis perintah pengguna apa adanya, jangan diubah atau diringkas)*
+   - **Tindakan Agen:** *(maks. 4 baris: ringkasan solusi & daftar file yang diubah)*
+   - **Verifikasi Mahasiswa:** `[diisi mahasiswa setelah cek di HP & paham kodenya]`
+3. **Dilarang menulis API key, token, atau password ke dalam ai-log.**
 
 ### Contoh Format Entri Log:
 ```markdown
-## [YYYY-MM-DD HH:mm:ss] - Task: <ID_TASK>
-- **Ringkasan Prompt Asli:** <ringkasan singkat prompt pengguna>
-- **Perintah Dijalankan:** `<perintah jika ada>`
-- **File yang Diubah/Dibuat:**
-  - `path/ke/file_1.dart`
-  - `path/ke/file_2.dart`
+## 2026-12-16 | TASK-01 - Login Screen
+- **Prompt Asli:** "Kerjakan TASK-01 untuk membuat Login Screen dengan validasi email dan password."
+- **Tindakan Agen:**
+  - Membuat `AuthRepository`, `AuthProvider`, dan `LoginScreen` sesuai pola `Screen -> Provider -> Repository`.
+  - Menambahkan validasi input, state loading, empty state, dan pesan error.
+  - File diubah: `lib/features/auth_profile/data/auth_repository.dart`, `providers/auth_provider.dart`, `screens/login_screen.dart`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
 ```
