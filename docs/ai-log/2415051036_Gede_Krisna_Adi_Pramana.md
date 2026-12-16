@@ -76,3 +76,34 @@
   - Menjalankan `flutter analyze lib/features/warung_catalog` → hasil **No issues found!**.
   - File diubah: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek kode TASK-07 & paham alurnya untuk sidang]
+
+## 2026-12-16 | TASK-08 - Screen 8: Filter Ketat Berlapis
+- **Prompt Asli:** "oke saya udah push ke github nya di branch feat/anggota3-catalog sekarang lanjutkan ke task berikutnya" *(melanjutkan ke `TASK-08` — Screen 8: Filter Ketat Berlapis)*
+- **Tindakan Agen:**
+  - Menambahkan `WarungFilterCriteria` dan parameter `filter` pada `WarungCatalogRepository` serta state/validasi rentang harga (`price_min <= price_max`), pratinjau hasil, dan error/loading di `WarungCatalogProvider`.
+  - Membuat `WarungFilterScreen` sesuai `AppTheme` (Halal/Non-Halal, Rentang Harga + pintas Smart Budget, 4 Kategori Menu, 5 Jenis Bahan, peringatan `Halal + Babi`, empty state + Reset Filter) dan menyambungkannya dari `WarungHomeScreen`.
+  - Verifikasi `flutter analyze lib/features/warung_catalog` → **No issues found!**.
+  - File diubah/dibuat: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `providers/warung_catalog_provider.dart`, `screens/warung_filter_screen.dart`, `screens/warung_home_screen.dart`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek kode TASK-08, uji kasus negatif price_min > price_max & Halal + Babi, dan paham alurnya]
+
+## 2026-12-16 | TASK-08 - Penambahan Entry Point Preview UI Katalog (Chrome/Emulator)
+- **Prompt Asli:** "PS D:\Project Uas\Warung_Kere_Hore> flutter run -d chrome -t lib/features/warung_catalog/warung_catalog_preview.dart Target file "lib/features/warung_catalog/warung_catalog_preview.dart" not found."
+- **Tindakan Agen:**
+  - Membuat entry point preview `lib/features/warung_catalog/warung_catalog_preview.dart` (mendukung mode Supabase asli via `--dart-define` maupun mode data contoh lokal Singaraja tanpa menyentuh `lib/main.dart`).
+  - File dibuat: `lib/features/warung_catalog/warung_catalog_preview.dart`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah menjalankan preview tampilan Screen 7 & Screen 8 di Chrome / Android Emulator]
+
+## 2026-12-16 | TASK-08 - Penyesuaian Query Relasi reviews di WarungCatalogRepository
+- **Prompt Asli:** *(tangkapan layar preview Chrome dengan error `column reviews_1.score does not exist` saat terhubung ke Supabase)*
+- **Tindakan Agen:**
+  - Mengubah `_catalogSelectQuery` di `lib/features/warung_catalog/data/warung_catalog_repository.dart` menjadi `*, warung_menus (*), reviews (*)` dan menambahkan fallback parsing kolom skor (`score`/`rating`/`rating_score`/`taste_score`) serta porsi (`portion_size`/`portion`).
+  - File diubah: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah menekan Hot Restart (`R`) di terminal Chrome dan memastikan data warung Supabase tampil]
+
+## 2026-12-16 | TASK-08 - Penyelarasan Nama Kolom Supabase Aktif pada WarungCatalogRepository
+- **Prompt Asli:** "udah nih" *(tangkapan layar preview Chrome sudah menampilkan 5 warung dari Supabase, tetapi harga masih Rp0 & patokan alamat kosong karena perbedaan nama kolom skema aktif)*
+- **Tindakan Agen:**
+  - Menyesuaikan `WarungCatalogItem.fromJson` dan query filter di `warung_catalog_repository.dart` terhadap skema Supabase aktif (`is_halal`, `kos_area`, `address_note`, `lat`, `lng`, `food_photo_url`, `price_list_photo_url`, serta kalkulasi otomatis `priceMin`/`priceMax` dari `warung_menus`).
+  - Memperluas pencarian `kosArea` pada `warung_catalog_provider.dart` dan menampilkan `kosArea • addressLandmark` pada kartu di `warung_home_screen.dart`.
+  - File diubah: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `providers/warung_catalog_provider.dart`, `screens/warung_home_screen.dart`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah Hot Restart (`R`) di Chrome dan memastikan harga, kawasan kos, patokan alamat, badge Halal/Non-Halal, serta Filter Berlapis bekerja akurat]

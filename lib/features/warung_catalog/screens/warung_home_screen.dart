@@ -6,6 +6,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/warung_catalog_repository.dart';
 import '../providers/warung_catalog_provider.dart';
+import 'warung_filter_screen.dart';
 
 /// Screen 7 (`TASK-07`): Beranda & Eksplorasi Warung Terverifikasi (`APPROVED`).
 ///
@@ -123,11 +124,11 @@ class _WarungHomeScreenState extends State<WarungHomeScreen> {
       widget.onOpenFilter!();
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Halaman Filter Ketat Berlapis akan terhubung pada TASK-08.',
-        ),
+    final provider = context.read<WarungCatalogProvider>();
+    final budgetLimit = provider.budgetMaxPerMeal ?? widget.activeMaxPerMeal;
+    Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => WarungFilterScreen(initialMaxPrice: budgetLimit),
       ),
     );
   }
@@ -283,21 +284,31 @@ class _WarungHomeScreenState extends State<WarungHomeScreen> {
               ),
               ActionChip(
                 onPressed: _handleOpenFilter,
-                avatar: const Icon(
+                avatar: Icon(
                   Icons.filter_list_rounded,
                   size: 18,
-                  color: AppTheme.primaryColor,
+                  color: provider.activeFilterCount > 0
+                      ? AppTheme.cardColor
+                      : AppTheme.primaryColor,
                 ),
                 label: Text(
-                  'Filter Berlapis',
+                  provider.activeFilterCount > 0
+                      ? 'Filter Berlapis (${provider.activeFilterCount})'
+                      : 'Filter Berlapis',
                   style: theme.textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimaryColor,
+                    color: provider.activeFilterCount > 0
+                        ? AppTheme.cardColor
+                        : AppTheme.textPrimaryColor,
                   ),
                 ),
-                backgroundColor: AppTheme.cardColor,
+                backgroundColor: provider.activeFilterCount > 0
+                    ? AppTheme.primaryColor
+                    : AppTheme.cardColor,
                 side: BorderSide(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.45),
+                  color: provider.activeFilterCount > 0
+                      ? AppTheme.primaryColor
+                      : AppTheme.primaryColor.withValues(alpha: 0.45),
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppTheme.defaultRadius),
@@ -627,7 +638,13 @@ class _WarungCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          warung.addressLandmark,
+                          warung.kosArea != null &&
+                                  warung.addressLandmark.isNotEmpty
+                              ? '${warung.kosArea} • ${warung.addressLandmark}'
+                              : (warung.addressLandmark.isNotEmpty
+                                    ? warung.addressLandmark
+                                    : (warung.kosArea ??
+                                          'Patokan alamat belum tersedia')),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppTheme.textPrimaryColor.withValues(
                               alpha: 0.8,
