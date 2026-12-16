@@ -1,8 +1,14 @@
-# AI Execution Log — Anggota 1 (Warung Kere Hore)
+# AI-Log — Anggota 1 (Ketua): Kadek Adi Saputra (`2415051005`) — Warung Kere Hore
 
-Dokumen ini mencatat riwayat otomatis setiap eksekusi perintah dan perubahan file oleh agen AI sesuai aturan **Auto AI Log** pada `AGENTS.md`.
+- **NIM / Nama:** `2415051005` — Kadek Adi Saputra
+- **Username GitHub:** `@adisaputra-netizen`
+- **Modul & Task:** `lib/core/`, `lib/features/auth_profile/` (`TASK-00`, `TASK-01`, `TASK-02`, `TASK-03`)
+
+Dokumen ini mencatat riwayat otomatis setiap eksekusi perintah dan perubahan file oleh agen AI sesuai aturan **AI-Log** pada `AGENTS.md` bagian 7.
 
 ---
+
+> *Riwayat di bawah ini (15 Desember 2026) dipindahkan utuh dari file log lama `docs/ai-logs/anggota-1.md`.*
 
 ## [2026-12-15 14:53:45 +08:00] - Task: SETUP (Persiapan Awal Proyek)
 - **Ringkasan Prompt Asli:** Inisialisasi proyek Flutter `warung_kere_hore` di root repository tanpa membuat kode UI/fitur, menambahkan 7 dependencies utama (`supabase_flutter`, `provider`, `sqflite`, `path`, `image_picker`, `geolocator`, `intl`), membuat struktur folder kosong (`docs/ai-logs/`, `lib/core/`, dan 5 modul `lib/features/`), serta membuat file aturan wajib agen AI pada `AGENTS.md`.
@@ -75,3 +81,14 @@ Dokumen ini mencatat riwayat otomatis setiap eksekusi perintah dan perubahan fil
   - `lib/main.dart`
   - `AGENTS.md`
   - `docs/ai-logs/anggota-1.md`
+
+---
+
+## 2026-12-16 | SETUP - Migrasi AI-Log Pribadi Anggota 1
+- **Prompt Asli:** "Baca dulu file AGENTS.md (terutama bagian 7 tentang aturan AI-Log). Saya adalah Anggota 1 (Ketua): Kadek Adi Saputra (NIM 2415051005, GitHub @adisaputra-netizen). Tolong lakukan hal berikut tanpa mengubah file kode maupun menjalankan git push: 1. Buat file AI-Log pribadi saya di `docs/ai-log/2415051005_Kadek_Adi_Saputra.md` sesuai format pada `AGENTS.md`. 2. Pindahkan seluruh riwayat catatan setup tanggal 15 Desember 2026 dari `docs/ai-logs/anggota-1.md` ke dalam `docs/ai-log/2415051005_Kadek_Adi_Saputra.md` (jangan hilangkan riwayat lamanya). 3. Setelah berhasil dipindahkan, hapus file `docs/ai-logs/anggota-1.md` beserta folder lama `docs/ai-logs/`. 4. Jangan menyentuh atau menghapus file log milik anggota lain (misal `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`). 5. Catat tindakan pemindahan ini sebagai entri terbaru di bagian bawah `docs/ai-log/2415051005_Kadek_Adi_Saputra.md` sesuai format `AGENTS.md`."
+- **Tindakan Agen:**
+  - Membuat file AI-Log pribadi `docs/ai-log/2415051005_Kadek_Adi_Saputra.md` sesuai format `AGENTS.md` bagian 7.
+  - Memindahkan utuh seluruh 6 entri riwayat setup tanggal 15 Desember 2026 dari `docs/ai-logs/anggota-1.md`.
+  - Menghapus file lama `docs/ai-logs/anggota-1.md` beserta folder `docs/ai-logs/` tanpa menyentuh file kode maupun log anggota lain.
+  - File dibuat/dihapus: dibuat `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`; dihapus `docs/ai-logs/anggota-1.md` dan `docs/ai-logs/`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
