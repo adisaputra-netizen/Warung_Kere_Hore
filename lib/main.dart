@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/env_config.dart';
 import 'core/constants/app_constants.dart';
 import 'core/database/sqlite_helper.dart';
+import 'core/theme/app_theme.dart';
 
 /// Alias kompatibilitas untuk pengujian bawaan Flutter.
 typedef MyApp = WarungKereHoreApp;
@@ -54,12 +55,7 @@ class WarungKereHoreApp extends StatelessWidget {
       child: MaterialApp(
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF2E7D32),
-          ),
-        ),
+        theme: AppTheme.lightTheme,
         home: _FoundationSplashView(startupError: startupError),
       ),
     );
@@ -98,12 +94,18 @@ class _FoundationSplashView extends StatelessWidget {
                 const SizedBox(height: 16),
                 Text(
                   AppConstants.appName,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  style: theme.textTheme.headlineSmall,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  AppConstants.appSlogan,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Text(
                   hasError
                       ? startupError!
@@ -111,7 +113,7 @@ class _FoundationSplashView extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: hasError
                         ? theme.colorScheme.error
-                        : theme.colorScheme.onSurfaceVariant,
+                        : theme.colorScheme.onSurface,
                   ),
                   textAlign: TextAlign.center,
                 ),

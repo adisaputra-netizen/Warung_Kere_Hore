@@ -52,3 +52,11 @@
   - Menghapus file duplikat `docs/ai-log/anggota-1.md` (file riwayat awal Anggota 1 di `docs/ai-logs/anggota-1.md` tetap dipertahankan).
   - File dihapus: `docs/ai-log/anggota-1.md`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah memastikan `git status` bersih dari duplikat]
+
+## 2026-12-16 | SETUP - Penyelesaian Merge Conflict AGENTS.md dengan origin/main
+- **Prompt Asli:** "yang conflik tuh di bagian AGENTS.md"
+- **Tindakan Agen:**
+  - Menggabungkan kedua perubahan pada `AGENTS.md`: mempertahankan bagian **6. Standar UI & Design System Wajib (`lib/core/theme/app_theme.dart`)** dari `origin/main` (Ketua) serta bagian **7. Aturan Wajib Pencatatan AI-Log** sesuai Worksheet UAS (`docs/ai-log/<NIM_atau_Nama>.md`).
+  - Menghapus seluruh penanda konflik Git (`<<<<<<<`, `=======`, `>>>>>>>`).
+  - File diubah: `AGENTS.md`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah memastikan tidak ada konflik tersisa di `git status` dan PR siap di-merge]

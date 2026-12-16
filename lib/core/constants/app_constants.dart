@@ -6,6 +6,13 @@ class AppConstants {
   /// Nama resmi aplikasi.
   static const String appName = 'Warung Kere Hore';
 
+  /// Slogan resmi aplikasi.
+  static const String appSlogan = 'Dompet Tipis, Perut Tetap Happy!';
+
+  /// Judul tema Design System aplikasi.
+  static const String appThemeTitle =
+      'Playful Street Food: Modern Affordable Culinary Finder';
+
   /// Daftar area kos mahasiswa di Singaraja.
   static const List<String> kosAreas = <String>[
     'Banyuning',
