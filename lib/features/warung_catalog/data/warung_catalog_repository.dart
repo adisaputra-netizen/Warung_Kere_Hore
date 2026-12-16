@@ -66,6 +66,7 @@ class WarungCatalogItem {
     this.averageScore,
     this.reviewCount = 0,
     this.dominantPortion,
+    this.portionBreakdown = const <String, int>{},
   });
 
   final String id;
@@ -87,6 +88,7 @@ class WarungCatalogItem {
   final double? averageScore;
   final int reviewCount;
   final String? dominantPortion;
+  final Map<String, int> portionBreakdown;
 
   /// Bernilai `true` jika status kehalalan warung adalah `HALAL`.
   bool get isHalal => halalStatus == AppConstants.halalStatusHalal;
@@ -120,6 +122,7 @@ class WarungCatalogItem {
     double? avgScore;
     int totalReviews = 0;
     String? topPortion;
+    final portionCounts = <String, int>{};
 
     if (rawReviews is List && rawReviews.isNotEmpty) {
       final validReviews = rawReviews.whereType<Map<String, dynamic>>().toList();
@@ -127,7 +130,6 @@ class WarungCatalogItem {
 
       if (totalReviews > 0) {
         var scoreSum = 0;
-        final portionCounts = <String, int>{};
 
         for (final review in validReviews) {
           final rawScore =
@@ -217,6 +219,7 @@ class WarungCatalogItem {
       averageScore: avgScore,
       reviewCount: totalReviews,
       dominantPortion: topPortion,
+      portionBreakdown: Map<String, int>.unmodifiable(portionCounts),
     );
   }
 }
@@ -363,6 +366,11 @@ abstract interface class WarungCatalogRepository {
   Future<List<WarungCatalogItem>> fetchApprovedWarungs({
     WarungFilterCriteria? filter,
   });
+
+  /// Mengambil detail satu warung `APPROVED` beserta daftar menu & ringkasan ulasan.
+  ///
+  /// Mengembalikan `null` bila warung tidak ditemukan atau belum berstatus `APPROVED`.
+  Future<WarungCatalogItem?> fetchWarungDetailById(String warungId);
 }
 
 /// Implementasi konkret [WarungCatalogRepository] yang berkomunikasi dengan Supabase.
@@ -425,6 +433,42 @@ class SupabaseWarungCatalogRepository implements WarungCatalogRepository {
     } catch (_) {
       throw const WarungCatalogException(
         'Terjadi kendala saat memuat katalog warung. Silakan coba lagi.',
+      );
+    }
+  }
+
+  @override
+  Future<WarungCatalogItem?> fetchWarungDetailById(String warungId) async {
+    final trimmedId = warungId.trim();
+    if (trimmedId.isEmpty) {
+      throw const WarungCatalogException('ID warung tidak valid.');
+    }
+
+    try {
+      final response = await _supabase
+          .from('warungs')
+          .select(_catalogSelectQuery)
+          .eq('id', trimmedId)
+          .eq('status', AppConstants.warungStatusApproved)
+          .maybeSingle();
+
+      if (response == null) {
+        return null;
+      }
+
+      final item = WarungCatalogItem.fromJson(response);
+      return item.isApproved ? item : null;
+    } on SocketException {
+      throw const WarungCatalogException(
+        'Koneksi internet terputus. Periksa Wi-Fi atau data seluler lalu coba lagi.',
+      );
+    } on PostgrestException catch (error) {
+      throw WarungCatalogException(
+        'Gagal memuat detail warung dari server (${error.message}).',
+      );
+    } catch (_) {
+      throw const WarungCatalogException(
+        'Terjadi kendala saat memuat detail warung. Silakan coba lagi.',
       );
     }
   }

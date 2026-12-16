@@ -107,3 +107,12 @@
   - Memperluas pencarian `kosArea` pada `warung_catalog_provider.dart` dan menampilkan `kosArea • addressLandmark` pada kartu di `warung_home_screen.dart`.
   - File diubah: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `providers/warung_catalog_provider.dart`, `screens/warung_home_screen.dart`, `docs/ai-log/2415051036_Gede_Krisna_Adi_Pramana.md`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah Hot Restart (`R`) di Chrome dan memastikan harga, kawasan kos, patokan alamat, badge Halal/Non-Halal, serta Filter Berlapis bekerja akurat]
+
+## 2026-12-16 | TASK-09 - Screen 9: Detail Warung, Menu & Rata-rata Rating
+- **Prompt Asli:** "oke udah saya push yang task 8 nya sekarang lanjut ke task 9"
+- **Tindakan Agen:**
+  - Menambahkan `fetchWarungDetailById` & `portionBreakdown` di `WarungCatalogRepository` (termasuk di preview repository) serta state detail, validasi `warungId`, dan error/not-found di `WarungCatalogProvider`.
+  - Membuat `WarungDetailScreen` sesuai penuh `AppTheme` (foto warung + daftar harga, badge Halal/Non-Halal, kawasan kos + patokan + koordinat GPS salin, ringkasan rating 1–10 & porsi, daftar menu, empty state menu/ulasan, serta tombol ke `/warung-reviews` & `/write-review`) dan menyambungkannya dari klik kartu di `WarungHomeScreen`.
+  - Verifikasi `flutter analyze lib/features/warung_catalog` → **No issues found!**.
+  - File diubah/dibuat: `lib/features/warung_catalog/data/warung_catalog_repository.dart`, `providers/warung_catalog_provider.dart`, `screens/warung_detail_screen.dart`, `screens/warung_home_screen.dart`, `warung_catalog_preview.dart`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah Hot Restart (`R`) di Chrome, menguji klik detail warung, cek daftar menu & empty state ulasan, serta memahami alurnya]

@@ -204,4 +204,15 @@ class _PreviewWarungCatalogRepository implements WarungCatalogRepository {
       return true;
     }).toList(growable: false);
   }
+
+  @override
+  Future<WarungCatalogItem?> fetchWarungDetailById(String warungId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    for (final warung in _sampleWarungs) {
+      if (warung.id == warungId && warung.isApproved) {
+        return warung;
+      }
+    }
+    return null;
+  }
 }

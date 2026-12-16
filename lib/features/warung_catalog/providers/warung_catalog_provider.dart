@@ -31,6 +31,11 @@ class WarungCatalogProvider extends ChangeNotifier {
 
   WarungFilterCriteria _activeFilter = WarungFilterCriteria.empty;
 
+  WarungCatalogItem? _selectedWarung;
+  bool _isLoadingDetail = false;
+  String? _detailErrorMessage;
+  bool _isDetailNotFound = false;
+
   /// Status proses pemuatan data katalog utama dari Supabase.
   bool get isLoading => _isLoading;
 
@@ -72,6 +77,18 @@ class WarungCatalogProvider extends ChangeNotifier {
       _searchQuery.isNotEmpty ||
       _isBudgetMatcherActive ||
       _activeFilter.hasAnyFilter;
+
+  /// Data detail warung yang sedang dibuka pada Screen 9 (`TASK-09`).
+  WarungCatalogItem? get selectedWarung => _selectedWarung;
+
+  /// Status proses pemuatan detail warung (menu & ringkasan ulasan).
+  bool get isLoadingDetail => _isLoadingDetail;
+
+  /// Pesan error ramah pengguna apabila pemuatan detail warung gagal.
+  String? get detailErrorMessage => _detailErrorMessage;
+
+  /// Bernilai `true` bila `warungId` tidak ditemukan atau tidak berstatus `APPROVED`.
+  bool get isDetailNotFound => _isDetailNotFound;
 
   /// Daftar warung `APPROVED` yang sudah tersaring oleh seluruh filter aktif.
   List<WarungCatalogItem> get warungs {
@@ -341,6 +358,59 @@ class WarungCatalogProvider extends ChangeNotifier {
     _activeFilter = WarungFilterCriteria.empty;
     _serverFilteredWarungs = null;
     _filterErrorMessage = null;
+    notifyListeners();
+  }
+
+  /// Memuat detail satu warung `APPROVED` (menu & ringkasan rating) untuk Screen 9.
+  Future<void> loadWarungDetail(
+    String warungId, {
+    WarungCatalogItem? initialWarung,
+  }) async {
+    final trimmedId = warungId.trim();
+    if (trimmedId.isEmpty) {
+      _selectedWarung = null;
+      _isLoadingDetail = false;
+      _isDetailNotFound = false;
+      _detailErrorMessage = 'ID warung tidak valid. Kembali ke beranda lalu pilih warung kembali.';
+      notifyListeners();
+      return;
+    }
+
+    _selectedWarung = initialWarung;
+    _isLoadingDetail = true;
+    _isDetailNotFound = false;
+    _detailErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final fetched = await _repository.fetchWarungDetailById(trimmedId);
+      if (fetched == null) {
+        _selectedWarung = null;
+        _isDetailNotFound = true;
+        _detailErrorMessage =
+            'Warung tidak ditemukan atau belum berstatus terverifikasi (APPROVED).';
+      } else {
+        _selectedWarung = fetched;
+        _isDetailNotFound = false;
+        _detailErrorMessage = null;
+      }
+    } on WarungCatalogException catch (error) {
+      _detailErrorMessage = error.message;
+    } catch (_) {
+      _detailErrorMessage =
+          'Gagal memuat detail warung. Periksa koneksi internet Anda lalu coba lagi.';
+    } finally {
+      _isLoadingDetail = false;
+      notifyListeners();
+    }
+  }
+
+  /// Membersihkan state detail warung saat keluar dari Screen 9.
+  void clearSelectedWarung() {
+    _selectedWarung = null;
+    _isLoadingDetail = false;
+    _isDetailNotFound = false;
+    _detailErrorMessage = null;
     notifyListeners();
   }
 }

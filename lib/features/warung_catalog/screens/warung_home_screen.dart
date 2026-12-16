@@ -6,6 +6,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/warung_catalog_repository.dart';
 import '../providers/warung_catalog_provider.dart';
+import 'warung_detail_screen.dart';
 import 'warung_filter_screen.dart';
 
 /// Screen 7 (`TASK-07`): Beranda & Eksplorasi Warung Terverifikasi (`APPROVED`).
@@ -138,10 +139,11 @@ class _WarungHomeScreenState extends State<WarungHomeScreen> {
       widget.onSelectWarung!(warung);
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Detail "${warung.name}" akan terhubung ke Screen 9 pada TASK-09.',
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => WarungDetailScreen(
+          warungId: warung.id,
+          initialWarung: warung,
         ),
       ),
     );
