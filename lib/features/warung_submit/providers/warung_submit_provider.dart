@@ -16,6 +16,10 @@ class WarungSubmitProvider extends ChangeNotifier {
   String? _photoPath;
   String? _errorMessage;
   String? _successMessage;
+  double? _latitude;
+  double? _longitude;
+  bool _isLoadingLocation = false;
+  String? _locationErrorMessage;
 
   bool get isLoading => _isLoading;
   bool get hasPorkMenu => _hasPorkMenu;
@@ -26,6 +30,47 @@ class WarungSubmitProvider extends ChangeNotifier {
   String? get photoPath => _photoPath;
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
+  double? get latitude => _latitude;
+  double? get longitude => _longitude;
+  bool get isLoadingLocation => _isLoadingLocation;
+  String? get locationErrorMessage => _locationErrorMessage;
+
+  void initializeLocation({double? latitude, double? longitude}) {
+    if (latitude == null || longitude == null) {
+      _latitude = null;
+      _longitude = null;
+    } else {
+      _latitude = latitude;
+      _longitude = longitude;
+    }
+    _locationErrorMessage = null;
+    notifyListeners();
+  }
+
+  Future<bool> fetchCurrentLocation() async {
+    _isLoadingLocation = true;
+    _latitude = null;
+    _longitude = null;
+    _locationErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final location = await _repository.getCurrentLocation();
+      _latitude = location.latitude;
+      _longitude = location.longitude;
+      return true;
+    } on WarungLocationException catch (error) {
+      _locationErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _locationErrorMessage =
+          'Lokasi tidak dapat ditemukan. Coba lagi atau isi patokan alamat secara manual.';
+      return false;
+    } finally {
+      _isLoadingLocation = false;
+      notifyListeners();
+    }
+  }
 
   void updateMenuFoodTypes(Iterable<String?> foodTypes) {
     final hasPork = foodTypes.any((foodType) => foodType == 'Babi');

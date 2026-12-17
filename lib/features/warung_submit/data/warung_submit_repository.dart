@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -83,8 +85,29 @@ class WarungSubmitException implements Exception {
   String toString() => message;
 }
 
+class WarungLocation {
+  const WarungLocation({
+    required this.latitude,
+    required this.longitude,
+  });
+
+  final double latitude;
+  final double longitude;
+}
+
+class WarungLocationException implements Exception {
+  const WarungLocationException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 abstract interface class WarungSubmitRepository {
   Future<String?> pickPhoto({required ImageSource source});
+
+  Future<WarungLocation> getCurrentLocation();
 
   Future<void> submitOnline(WarungSubmission submission);
 
@@ -104,6 +127,63 @@ class SupabaseWarungSubmitRepository implements WarungSubmitRepository {
   final SqliteHelper _sqliteHelper;
 
   SupabaseClient get _supabase => _client ?? Supabase.instance.client;
+
+  @override
+  Future<WarungLocation> getCurrentLocation() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        throw const WarungLocationException(
+          'GPS sedang mati. Aktifkan lokasi atau isi patokan alamat secara manual.',
+        );
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.unableToDetermine) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        throw const WarungLocationException(
+          'Izin lokasi ditolak. Ubah izin di Pengaturan atau isi patokan alamat secara manual.',
+        );
+      }
+      if (permission == LocationPermission.denied) {
+        throw const WarungLocationException(
+          'Izin lokasi belum diberikan. Izinkan akses lokasi atau isi patokan alamat secara manual.',
+        );
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      return WarungLocation(
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+    } on WarungLocationException {
+      rethrow;
+    } on LocationServiceDisabledException {
+      throw const WarungLocationException(
+        'GPS sedang mati. Aktifkan lokasi atau isi patokan alamat secara manual.',
+      );
+    } on PermissionDeniedException {
+      throw const WarungLocationException(
+        'Izin lokasi tidak tersedia. Periksa izin aplikasi atau isi patokan alamat secara manual.',
+      );
+    } on TimeoutException {
+      throw const WarungLocationException(
+        'Pencarian GPS terlalu lama. Coba lagi atau isi patokan alamat secara manual.',
+      );
+    } on PlatformException {
+      throw const WarungLocationException(
+        'Lokasi tidak dapat diakses saat ini. Isi patokan alamat secara manual.',
+      );
+    }
+  }
 
   @override
   Future<String?> pickPhoto({required ImageSource source}) async {
