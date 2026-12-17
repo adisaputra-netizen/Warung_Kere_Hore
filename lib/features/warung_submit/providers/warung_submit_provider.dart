@@ -20,6 +20,17 @@ class WarungSubmitProvider extends ChangeNotifier {
   double? _longitude;
   bool _isLoadingLocation = false;
   String? _locationErrorMessage;
+  List<WarungOfflineDraft> _offlineDrafts = const <WarungOfflineDraft>[];
+  List<WarungSubmissionHistory> _submissionHistory =
+      const <WarungSubmissionHistory>[];
+  bool _isLoadingDraftStatus = false;
+  int? _syncingDraftId;
+  int? _deletingDraftId;
+  String? _draftsErrorMessage;
+  String? _historyErrorMessage;
+  String? _lastSyncError;
+  String? _draftActionErrorMessage;
+  String? _draftStatusMessage;
 
   bool get isLoading => _isLoading;
   bool get hasPorkMenu => _hasPorkMenu;
@@ -34,6 +45,105 @@ class WarungSubmitProvider extends ChangeNotifier {
   double? get longitude => _longitude;
   bool get isLoadingLocation => _isLoadingLocation;
   String? get locationErrorMessage => _locationErrorMessage;
+  List<WarungOfflineDraft> get offlineDrafts => _offlineDrafts;
+  List<WarungSubmissionHistory> get submissionHistory =>
+      _submissionHistory;
+  bool get isLoadingDraftStatus => _isLoadingDraftStatus;
+  int? get syncingDraftId => _syncingDraftId;
+  int? get deletingDraftId => _deletingDraftId;
+  String? get draftsErrorMessage => _draftsErrorMessage;
+  String? get historyErrorMessage => _historyErrorMessage;
+  String? get lastSyncError => _lastSyncError;
+  String? get draftActionErrorMessage => _draftActionErrorMessage;
+  String? get draftStatusMessage => _draftStatusMessage;
+
+  Future<void> loadDraftStatus() async {
+    _isLoadingDraftStatus = true;
+    _draftsErrorMessage = null;
+    _historyErrorMessage = null;
+    notifyListeners();
+    try {
+      await _reloadOfflineDrafts();
+      await _reloadSubmissionHistory();
+    } finally {
+      _isLoadingDraftStatus = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> syncOfflineDraft(int draftId) async {
+    _syncingDraftId = draftId;
+    _lastSyncError = null;
+    _draftActionErrorMessage = null;
+    _draftStatusMessage = null;
+    notifyListeners();
+    try {
+      await _repository.syncOfflineDraft(draftId);
+      await _reloadOfflineDrafts();
+      await _reloadSubmissionHistory();
+      _draftStatusMessage = 'Draft berhasil dikirim dan menunggu verifikasi.';
+      return true;
+    } on WarungSubmitException catch (error) {
+      _lastSyncError = error.message;
+      await _reloadOfflineDrafts();
+      return false;
+    } catch (_) {
+      _lastSyncError =
+          'Sinkronisasi gagal. Draft tetap tersimpan; periksa koneksi lalu coba lagi.';
+      await _reloadOfflineDrafts();
+      return false;
+    } finally {
+      _syncingDraftId = null;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteOfflineDraft(int draftId) async {
+    _deletingDraftId = draftId;
+    _lastSyncError = null;
+    _draftActionErrorMessage = null;
+    _draftStatusMessage = null;
+    notifyListeners();
+    try {
+      await _repository.deleteOfflineDraft(draftId);
+      await _reloadOfflineDrafts();
+      _draftStatusMessage = 'Draft berhasil dihapus.';
+      return true;
+    } on WarungSubmitException catch (error) {
+      _draftActionErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _draftActionErrorMessage = 'Draft belum dapat dihapus. Silakan coba lagi.';
+      return false;
+    } finally {
+      _deletingDraftId = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _reloadOfflineDrafts() async {
+    try {
+      _offlineDrafts = await _repository.fetchOfflineDrafts();
+      _draftsErrorMessage = null;
+    } on WarungSubmitException catch (error) {
+      _draftsErrorMessage = error.message;
+    } catch (_) {
+      _draftsErrorMessage =
+          'Daftar draft belum dapat dimuat. Silakan coba lagi.';
+    }
+  }
+
+  Future<void> _reloadSubmissionHistory() async {
+    try {
+      _submissionHistory = await _repository.fetchSubmissionHistory();
+      _historyErrorMessage = null;
+    } on WarungSubmitException catch (error) {
+      _historyErrorMessage = error.message;
+    } catch (_) {
+      _historyErrorMessage =
+          'Riwayat pengajuan belum dapat dimuat. Silakan coba lagi.';
+    }
+  }
 
   void initializeLocation({double? latitude, double? longitude}) {
     if (latitude == null || longitude == null) {

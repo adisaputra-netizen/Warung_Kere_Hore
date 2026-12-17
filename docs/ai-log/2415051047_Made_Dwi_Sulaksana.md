@@ -48,3 +48,30 @@ Ketentuan wajib sesuai AGENTS.md:
   - Membuat Screen 11 dengan input patokan wajib, empty state koordinat, dan penyimpanan manual yang tetap aktif saat GPS/izin tidak tersedia.
   - File diubah: `lib/features/warung_submit/data/warung_submit_repository.dart`, `lib/features/warung_submit/providers/warung_submit_provider.dart`, `lib/features/warung_submit/screens/location_picker_screen.dart`, `docs/ai-log/2415051047_Made_Dwi_Sulaksana.md`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+
+## 2026-12-17 | TASK-12 - Draft Warung Offline & Status Pengajuan
+- **Prompt Asli:** "Tolong baca AGENTS.md, docs/TASKS.md, dan file yang sudah ada di lib/features/warung_submit/ terlebih dahulu.
+
+Kerjakan HANYA TASK-12 (Screen 12: Draft Warung Offline (SQLite) & Status Pengajuan) untuk Anggota 4 (Made Dwi Sulaksana / 2415051047).
+Ketentuan wajib sesuai AGENTS.md:
+1. Ikuti pola arsitektur Screen -> Provider -> Repository di dalam folder lib/features/warung_submit/ saja (JANGAN sentuh folder fitur anggota lain).
+2. File yang dibuat/diubah:
+   - lib/features/warung_submit/data/warung_submit_repository.dart (tambahkan fungsi baca/hapus draft SQLite per user_id, sinkronisasi draft ke Supabase bucket warung-photos + tabel warungs/warung_menus, serta ambil riwayat pengajuan milik user)
+   - lib/features/warung_submit/providers/warung_submit_provider.dart (tambahkan state list draft, list riwayat pengajuan, loading sinkronisasi, dan error last_sync_error)
+   - lib/features/warung_submit/screens/warung_draft_status_screen.dart (file baru)
+3. Fitur TASK-12:
+   - Dua tab/seksi terpadu milik user_id aktif:
+     (1) Daftar draft lokal SQLite offline_warung_drafts dengan aksi Sinkronkan ke Supabase, edit, dan hapus draft.
+     (2) Daftar riwayat pengajuan warung di Supabase (PENDING, APPROVED, REJECTED lengkap dengan curator_note serta tombol Ajukan Ulang untuk yang ditolak).
+   - Jika sinkronisasi berhasil, unggah foto & data ke Supabase (PENDING) lalu hapus draft lokal otomatis.
+4. Aturan Edge-Case Wajib:
+   - Jika menekan Sinkron saat offline atau gagal, JANGAN hapus draft lokal dan tampilkan pesan error ramah (last_sync_error).
+   - Validasi kelengkapan draft sebelum sinkronisasi.
+   - Tangani state loading, empty state saat belum ada draft/riwayat, dan pesan error ramah pengguna.
+5. Gunakan Design System dari lib/core/theme/app_theme.dart (background krem #FFF4DF, tombol oranye #F5A623 radius 16, card putih radius 16, Halal hijau #276749, Non-Halal/Peringatan merah #E94B35, font Poppins, ikon rounded). Jangan hardcode warna atau API key.
+6. Setelah selesai, WAJIB append catatan prompt & tindakan agen ke docs/ai-log/2415051047_Made_Dwi_Sulaksana.md sesuai format AGENTS.md (jangan hapus catatan TASK-10 dan TASK-11)."
+- **Tindakan Agen:**
+  - Menambahkan pembacaan, penghapusan, validasi, serta sinkronisasi draft per akun; draft hanya terhapus setelah pengajuan cloud berhasil dan kegagalan dicatat pada `last_sync_error`.
+  - Membuat Screen 12 dengan tab Draft Offline dan Riwayat, status kurator, aksi edit/hapus/sinkron, ajukan ulang, loading, empty state, dan pesan error.
+  - File diubah: `lib/features/warung_submit/data/warung_submit_repository.dart`, `lib/features/warung_submit/providers/warung_submit_provider.dart`, `lib/features/warung_submit/screens/warung_draft_status_screen.dart`, `docs/ai-log/2415051047_Made_Dwi_Sulaksana.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
