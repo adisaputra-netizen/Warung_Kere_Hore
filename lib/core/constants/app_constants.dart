@@ -47,9 +47,10 @@ class AppConstants {
   ];
 
   /// Peran pengguna sesuai kebijakan RLS Supabase.
+  static const String roleNgekos = 'ngekos';
   static const String roleMahasiswa = 'MAHASISWA';
-  static const String roleKurator = 'KURATOR';
-  static const List<String> userRoles = <String>[roleMahasiswa, roleKurator];
+  static const String roleKurator = 'kurator';
+  static const List<String> userRoles = <String>[roleNgekos, roleKurator];
 
   /// Status kehalalan warung.
   static const String halalStatusHalal = 'HALAL';
