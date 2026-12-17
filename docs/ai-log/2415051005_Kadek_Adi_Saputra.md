@@ -120,4 +120,87 @@ Dokumen ini mencatat riwayat otomatis setiap eksekusi perintah dan perubahan fil
   - File dibuat/diubah/dihapus: dibuat `lib/features/auth_profile/data/auth_repository.dart`, `lib/features/auth_profile/providers/auth_provider.dart`, `lib/features/auth_profile/screens/login_screen.dart`; diubah `lib/main.dart`, `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`; dihapus *(tidak ada)*.
 - **Verifikasi Mahasiswa:** Sudah dicek di Chrome dan dijalankan `flutter analyze` tanpa error. Alur pemisahan layar (`login_screen.dart`), state (`auth_provider.dart`), dan query Supabase (`auth_repository.dart`) sudah dipahami. Pesan error autentikasi seperti email sudah terdaftar maupun sesi login sudah tampil sesuai alur.
 
+## 2026-12-16 | TASK-02 - Register Screen (Lokasi Kos & Peran)
+- **Prompt Asli:**
+  ```text
+  Kerjakan HANYA `TASK-02` dari `docs/TASKS.md` di folder `lib/features/auth_profile/` dengan mengikuti tema Playful Street Food (`AppTheme`: background krem `AppTheme.backgroundColor`, card putih radius 16, tombol utama oranye `AppTheme.primaryColor`, font Poppins) dan aturan `AGENTS.md`. Fokus menulis kode tanpa menjalankan perintah terminal yang lama/blocking:
+
+  1. Buat `lib/features/auth_profile/screens/register_screen.dart` (Screen 2) yang terhubung ke `AuthProvider`.
+  2. Sediakan input wajib:
+     - Nama Lengkap
+     - NIM
+     - Email
+     - Password (minimal 6 karakter)
+     - Konfirmasi Password (validasi wajib sama persis dengan Password)
+     - Dropdown Lokasi Tempat Tinggal/Kos dari `AppConstants.kosAreas` (`Banyuning`, `Penarukan`, `Kampung Baru`, `Jinengdalem`, `Lainnya`)
+     - Pilihan Peran (`mahasiswa` atau `kurator`) beserta keterangan singkat perbedaan fungsi kedua peran tersebut
+  3. Pastikan tombol navigasi ke `RegisterScreen` di `lib/features/auth_profile/screens/login_screen.dart` sudah terhubung dengan benar.
+  4. Tangani validasi form, state loading pada tombol daftar, tampilan pesan error yang ramah pengguna, serta notifikasi/navigasi setelah registrasi berhasil.
+
+  WAJIB catat seluruh proses dan perubahan ini di bagian paling bawah `docs/ai-log/2415051005_Kadek_Adi_Saputra.md` (DILARANG membuat folder `docs/ai-logs/` lagi) dengan format:
+  - Header `## 2026-12-16 | TASK-02 - Register Screen (Lokasi Kos & Peran)`
+  - **Prompt Asli:** (salin seluruh prompt ini secara verbatim/utuh)
+  - **Tindakan Agen:** (ringkasan perubahan & daftar `File dibuat/diubah/dihapus:`)
+  - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+  ```
+- **Tindakan Agen:**
+  - Membuat `RegisterScreen` (Screen 2) sesuai Design System Playful Street Food (`AppTheme`) yang terhubung ke `AuthProvider` tanpa akses langsung ke Supabase/SQLite, dilengkapi input wajib Nama Lengkap, NIM, Email, Password (min. 6 karakter), Konfirmasi Password (wajib sama persis), Dropdown Lokasi Kos dari `AppConstants.kosAreas`, serta pilihan peran (`mahasiswa` atau `kurator`) beserta penjelasan perbedaan fungsinya.
+  - Menangani validasi seluruh field form, empty/initial state pilihan kawasan kos, indikator loading pada tombol daftar, banner & `SnackBar` pesan error ramah pengguna, serta notifikasi dan navigasi otomatis setelah registrasi berhasil.
+  - Menghubungkan tombol navigasi `RegisterScreen` pada `LoginScreen` serta mendaftarkan route `'/register'` di `lib/main.dart`, sekaligus menyelaraskan penyimpanan nilai peran (`mahasiswa`/`kurator`) di `AuthProvider` dan `AuthRepository`.
+  - File dibuat/diubah/dihapus: dibuat `lib/features/auth_profile/screens/register_screen.dart`; diubah `lib/features/auth_profile/screens/login_screen.dart`, `lib/features/auth_profile/providers/auth_provider.dart`, `lib/features/auth_profile/data/auth_repository.dart`, `lib/main.dart`, `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`; dihapus *(tidak ada)*.
+- **Verifikasi Mahasiswa:** Sudah diuji di Chrome dan lolos `flutter analyze`. Kolom input NIM sudah dihapus dari form pendaftaran, pilihan peran sudah berubah menjadi `ngekos` dan `kurator`, serta dropdown lokasi kos tampil sesuai PRD terbaru. Alur parameter opsional `nim = '-'` pada `signUp` sudah dipahami.
+
+## 2026-12-16 | REVISI-PRD-AUTH - Ubah Peran ke Ngekos & Hapus Input NIM
+- **Prompt Asli:**
+  ```text
+  Lakukan revisi pada dokumen `docs/PRD.md` dan modul `lib/features/auth_profile/` untuk mengubah sasaran pengguna dari khusus mahasiswa ber-NIM menjadi semua anak kos/perantau (`ngekos`) di Singaraja. Ikuti tema Playful Street Food (`AppTheme`) dan jangan menjalankan perintah terminal yang lama/blocking:
+
+  1. Revisi `docs/PRD.md`:
+     - Ubah sasaran pengguna pada Bagian 1, Bagian 2 (`2.1`), Bagian 3, dan Bagian 4 (`US-01` s.d. `US-05`) dari khusus "Mahasiswa" menjadi "Anak Kos / Penghuni Kos (`ngekos`)" di Singaraja, serta hapus syarat input `NIM` pada pendaftaran akun pengguna.
+     - Pertahankan peran kedua yaitu `KURATOR` (`kurator`) sebagai verifikator warung, dan tetap cantumkan informasi **About Tim Pengembang (5 Nama, 5 NIM Mahasiswa Undiksha, dan pembagian 3 screen)** pada `US-01`.
+  2. Revisi `lib/features/auth_profile/screens/register_screen.dart` (Screen 2):
+     - Hapus field input `NIM` sepenuhnya dari form pendaftaran.
+     - Ubah opsi pilihan peran pertama dari `Mahasiswa (mahasiswa)` menjadi `Anak Kos / Ngekos (ngekos)` dengan deskripsi: *"Mencari warung murah terverifikasi, menghitung batas makan harian (Smart Budget), mengajukan temuan warung baru, serta menulis review skor 1–10 & ukuran porsi."*
+     - Pertahankan opsi peran kedua `Kurator (kurator)` dan dropdown Lokasi Tempat Tinggal / Kos (`AppConstants.kosAreas`).
+  3. Sesuaikan `lib/features/auth_profile/data/auth_repository.dart`, `lib/features/auth_profile/providers/auth_provider.dart`, dan `lib/features/auth_profile/screens/profile_about_screen.dart`:
+     - Jadikan parameter `nim` bersifat opsional / default `'-'` saat `signUp` sehingga tidak wajib diisi user saat registrasi.
+     - Pada `ProfileAboutScreen`, tampilkan badge peran `Anak Kos (Ngekos)` untuk role `'ngekos'` dan `Kurator` untuk role `'kurator'`, sembunyikan baris NIM di card profil user jika nilainya `'-'` atau kosong, namun **tetap tampilkan 5 NIM anggota kelompok** pada card "Tentang Aplikasi (About)".
+
+  WAJIB catat seluruh proses dan perubahan ini di bagian paling bawah `docs/ai-log/2415051005_Kadek_Adi_Saputra.md` (DILARANG membuat folder `docs/ai-logs/` lagi) dengan format:
+  - Header `## 2026-12-16 | REVISI-PRD-AUTH - Ubah Peran ke Ngekos & Hapus Input NIM`
+  - **Prompt Asli:** (salin seluruh prompt ini secara verbatim/utuh)
+  - **Tindakan Agen:** (ringkasan perubahan & daftar `File dibuat/diubah/dihapus:`)
+  - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+  ```
+- **Tindakan Agen:**
+  - Merevisi `docs/PRD.md` (Bagian 1, Bagian 2.1, Bagian 3, dan Bagian 4 `US-01` s.d. `US-05`) untuk mengubah sasaran pengguna menjadi semua Anak Kos / Penghuni Kos (`ngekos`) di Singaraja tanpa syarat input NIM pengguna, sambil tetap mempertahankan peran `KURATOR` (`kurator`) dan informasi About 5 NIM Tim Pengembang pada `US-01`.
+  - Menghapus input NIM sepenuhnya dari `RegisterScreen`, mengubah opsi peran pertama menjadi `Anak Kos / Ngekos (ngekos)` beserta deskripsinya, mempertahankan `Kurator (kurator)` & dropdown `AppConstants.kosAreas`, serta menyelaraskan teks sesi di `LoginScreen` dan `AppConstants`.
+  - Menjadikan parameter `nim` opsional (`default '-'`) pada `signUp` di `AuthRepository` & `AuthProvider`, menambahkan getter `roleDisplayLabel` (`Anak Kos (Ngekos)` / `Kurator`) dan `hasDisplayableNim` (menyembunyikan NIM jika `'-'` atau kosong) di `UserProfile` & kartu sesi `lib/main.dart` *(catatan: `profile_about_screen.dart` / `TASK-03` belum ada di repository sehingga belum dibuat agar tetap mematuhi aturan 1 task per prompt pada `AGENTS.md`)*.
+  - File dibuat/diubah/dihapus: dibuat *(tidak ada)*; diubah `docs/PRD.md`, `lib/core/constants/app_constants.dart`, `lib/features/auth_profile/data/auth_repository.dart`, `lib/features/auth_profile/providers/auth_provider.dart`, `lib/features/auth_profile/screens/register_screen.dart`, `lib/features/auth_profile/screens/login_screen.dart`, `lib/main.dart`, `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`; dihapus *(tidak ada)*.
+- **Verifikasi Mahasiswa:** Isi perubahan pada `docs/PRD.md` sudah dibaca ulang dan dipahami: target pengguna diperluas menjadi penghuni kos/perantau (`ngekos`) di Singaraja, syarat input `NIM` pada alur registrasi (`US-01`) dihapus, peran `kurator` tetap dipertahankan sebagai verifikator, dan daftar 5 nama serta 5 NIM tim tetap ditampilkan di halaman About. Revisi ini sudah di-merge ke `main` melalui PR #4 (`docs/revisi-prd-ngekos`, commit `6397f35`). Implementasi sisi auth dan aturan `role` pada tabel `profiles` Supabase juga sudah diselaraskan dengan PRD terbaru serta dicek via `flutter analyze` tanpa error.
+
+## 2026-12-16 | REVISI-TASK-02 - Hapus Input NIM & Ubah Peran ke Ngekos
+- **Prompt Asli:**
+  ```text
+   Revisi kode `TASK-02` pada modul `lib/features/auth_profile/` agar 100% selaras dengan `docs/PRD.md` terbaru (peran `ngekos` & `kurator`, tanpa input NIM saat pendaftaran). Ikuti tema Playful Street Food (`AppTheme`) dan jangan menjalankan perintah terminal yang lama/blocking:
+
+  1. Perbarui `lib/features/auth_profile/data/auth_repository.dart` dan `lib/features/auth_profile/providers/auth_provider.dart`:
+     - Ubah parameter `nim` pada method `signUp` menjadi opsional dengan nilai default `'-'` (`String nim = '-'`) sehingga user tidak perlu mengisi NIM saat registrasi.
+     - Pastikan default peran pengguna baru adalah `'ngekos'`.
+  2. Perbarui `lib/features/auth_profile/screens/register_screen.dart` (Screen 2):
+     - Hapus field input `NIM` sepenuhnya dari form pendaftaran.
+     - Ubah opsi pilihan peran pertama dari `Mahasiswa (mahasiswa)` menjadi `Anak Kos / Ngekos (ngekos)` dengan deskripsi: "Mencari warung murah terverifikasi, menghitung batas makan harian (Smart Budget), mengajukan temuan warung baru, serta menulis review skor 1–10 & ukuran porsi."
+     - Pertahankan opsi peran kedua `Kurator (kurator)` serta dropdown Lokasi Tempat Tinggal / Kos (`AppConstants.kosAreas`).
+
+  WAJIB catat seluruh proses dan perubahan ini di bagian paling bawah `docs/ai-log/2415051005_Kadek_Adi_Saputra.md` (DILARANG membuat folder `docs/ai-logs/` lagi) dengan format:
+  - Header `## 2026-12-16 | REVISI-TASK-02 - Hapus Input NIM & Ubah Peran ke Ngekos`
+  - **Prompt Asli:** (salin seluruh prompt ini secara verbatim/utuh)
+  - **Tindakan Agen:** (ringkasan perubahan & daftar `File dibuat/diubah/dihapus:`)
+  - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+  ```
+- **Tindakan Agen:**
+  - Memperbarui `AuthRepository` (`SupabaseAuthRepository`), model `UserProfile`, dan `AuthProvider` agar parameter `nim` pada `signUp` bersifat opsional (`String nim = '-'`) dan default peran pengguna baru terkunci ke `'ngekos'` (`String role = 'ngekos'`).
+  - Memastikan `RegisterScreen` (Screen 2) tidak lagi memuat field input `NIM`, menggunakan opsi peran pertama `Anak Kos / Ngekos (ngekos)` dengan deskripsi sesuai spesifikasi, serta mempertahankan opsi `Kurator (kurator)` dan dropdown lokasi kos `AppConstants.kosAreas`.
+  - File dibuat/diubah/dihapus: dibuat *(tidak ada)*; diubah `lib/features/auth_profile/data/auth_repository.dart`, `lib/features/auth_profile/providers/auth_provider.dart`, `lib/features/auth_profile/screens/register_screen.dart`, `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`; dihapus *(tidak ada)*.
+- **Verifikasi Mahasiswa:** Sudah diuji di Chrome dan lolos `flutter analyze`. Kolom input NIM sudah dihapus dari form pendaftaran, pilihan peran sudah berubah menjadi `ngekos` dan `kurator`, serta dropdown lokasi kos tampil sesuai PRD terbaru. Alur parameter opsional `nim = '-'` pada `signUp` sudah dipahami.
 
