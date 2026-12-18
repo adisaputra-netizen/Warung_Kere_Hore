@@ -99,11 +99,29 @@ class WarungReview {
   }
 }
 
+/// Opsi pengurutan daftar ulasan warung pada Screen 14 (`TASK-14`).
+enum ReviewSortOrder {
+  newest('Terbaru'),
+  highestScore('Skor Tertinggi'),
+  lowestScore('Skor Terendah');
+
+  const ReviewSortOrder(this.label);
+
+  /// Label yang ditampilkan pada chip filter di UI.
+  final String label;
+}
+
 /// Kontrak abstrak repository modul `review_curator` untuk mendukung
 /// Dependency Injection & automated testing memakai *fake repository*.
 abstract interface class ReviewCuratorRepository {
   /// Mengembalikan UUID pengguna yang sedang login (`null` jika belum login).
   String? get currentUserId;
+
+  /// Mengambil seluruh ulasan anak kos untuk [warungId] dengan urutan [sortOrder].
+  Future<List<WarungReview>> fetchWarungReviews(
+    String warungId, {
+    ReviewSortOrder sortOrder = ReviewSortOrder.newest,
+  });
 
   /// Mengambil ulasan milik pengguna aktif pada [warungId], atau `null`
   /// apabila pengguna belum pernah mengulas warung tersebut.
@@ -125,6 +143,12 @@ abstract interface class ReviewCuratorRepository {
     required String portionSize,
     required String comment,
   });
+
+  /// Menghapus ulasan milik pengguna aktif sendiri pada tabel `reviews`.
+  Future<void> deleteReview({
+    required String reviewId,
+    required String warungId,
+  });
 }
 
 /// Implementasi konkret [ReviewCuratorRepository] yang terhubung ke Supabase.
@@ -138,8 +162,97 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
   static const String _reviewColumns =
       'id, warung_id, user_id, score, taste_label, portion_size, comment, created_at';
 
+  static const String _reviewColumnsWithProfile =
+      'id, warung_id, user_id, score, taste_label, portion_size, comment, created_at, profiles(full_name)';
+
   @override
   String? get currentUserId => _supabase.auth.currentUser?.id;
+
+  @override
+  Future<List<WarungReview>> fetchWarungReviews(
+    String warungId, {
+    ReviewSortOrder sortOrder = ReviewSortOrder.newest,
+  }) async {
+    final trimmedWarungId = warungId.trim();
+    if (trimmedWarungId.isEmpty) {
+      throw const ReviewCuratorException('ID warung tidak valid.');
+    }
+
+    try {
+      final response = await _queryWarungReviews(
+        warungId: trimmedWarungId,
+        columns: _reviewColumnsWithProfile,
+        sortOrder: sortOrder,
+      );
+      return _parseReviewRows(response);
+    } on SocketException {
+      throw const ReviewCuratorException(
+        'Koneksi internet terputus. Periksa Wi-Fi atau data seluler lalu coba lagi.',
+      );
+    } on PostgrestException catch (error) {
+      final lower = error.message.toLowerCase();
+      if (lower.contains('relationship') || lower.contains('profiles')) {
+        try {
+          final fallbackResponse = await _queryWarungReviews(
+            warungId: trimmedWarungId,
+            columns: _reviewColumns,
+            sortOrder: sortOrder,
+          );
+          return _parseReviewRows(fallbackResponse);
+        } on SocketException {
+          throw const ReviewCuratorException(
+            'Koneksi internet terputus. Periksa Wi-Fi atau data seluler lalu coba lagi.',
+          );
+        } on PostgrestException catch (fallbackError) {
+          throw _mapPostgrestException(
+            fallbackError,
+            mutationType: _ReviewMutationType.read,
+          );
+        }
+      }
+      throw _mapPostgrestException(
+        error,
+        mutationType: _ReviewMutationType.read,
+      );
+    } on ReviewCuratorException {
+      rethrow;
+    } catch (_) {
+      throw const ReviewCuratorException(
+        'Gagal memuat daftar ulasan warung. Silakan coba lagi.',
+      );
+    }
+  }
+
+  Future<dynamic> _queryWarungReviews({
+    required String warungId,
+    required String columns,
+    required ReviewSortOrder sortOrder,
+  }) {
+    final baseQuery = _supabase
+        .from('reviews')
+        .select(columns)
+        .eq('warung_id', warungId);
+
+    switch (sortOrder) {
+      case ReviewSortOrder.newest:
+        return baseQuery.order('created_at', ascending: false);
+      case ReviewSortOrder.highestScore:
+        return baseQuery
+            .order('score', ascending: false)
+            .order('created_at', ascending: false);
+      case ReviewSortOrder.lowestScore:
+        return baseQuery
+            .order('score', ascending: true)
+            .order('created_at', ascending: false);
+    }
+  }
+
+  List<WarungReview> _parseReviewRows(dynamic response) {
+    return (response as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .map(WarungReview.fromJson)
+        .toList(growable: false);
+  }
 
   @override
   Future<WarungReview?> fetchUserReviewForWarung(String warungId) async {
@@ -167,7 +280,10 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
         'Koneksi internet terputus. Periksa Wi-Fi atau data seluler lalu coba lagi.',
       );
     } on PostgrestException catch (error) {
-      throw _mapPostgrestException(error, isInsert: false);
+      throw _mapPostgrestException(
+        error,
+        mutationType: _ReviewMutationType.read,
+      );
     } on ReviewCuratorException {
       rethrow;
     } catch (_) {
@@ -212,7 +328,10 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
         'Koneksi internet terputus. Ulasan belum terkirim, silakan coba lagi.',
       );
     } on PostgrestException catch (error) {
-      throw _mapPostgrestException(error, isInsert: true);
+      throw _mapPostgrestException(
+        error,
+        mutationType: _ReviewMutationType.insert,
+      );
     } on ReviewCuratorException {
       rethrow;
     } catch (_) {
@@ -270,7 +389,10 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
         'Koneksi internet terputus. Perubahan ulasan belum tersimpan, silakan coba lagi.',
       );
     } on PostgrestException catch (error) {
-      throw _mapPostgrestException(error, isInsert: false);
+      throw _mapPostgrestException(
+        error,
+        mutationType: _ReviewMutationType.update,
+      );
     } on ReviewCuratorException {
       rethrow;
     } catch (_) {
@@ -280,11 +402,57 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
     }
   }
 
+  @override
+  Future<void> deleteReview({
+    required String reviewId,
+    required String warungId,
+  }) async {
+    final userId = _requireAuthenticatedUserId();
+    final trimmedReviewId = reviewId.trim();
+    final trimmedWarungId = warungId.trim();
+
+    if (trimmedReviewId.isEmpty || trimmedWarungId.isEmpty) {
+      throw const ReviewCuratorException('Data ulasan tidak valid.');
+    }
+
+    try {
+      final response = await _supabase
+          .from('reviews')
+          .delete()
+          .eq('id', trimmedReviewId)
+          .eq('warung_id', trimmedWarungId)
+          .eq('user_id', userId)
+          .select('id');
+
+      final deletedRows = response as List<dynamic>;
+      if (deletedRows.isEmpty) {
+        throw const ReviewCuratorException(
+          'Akses ditolak atau ulasan tidak ditemukan. Kamu hanya dapat menghapus ulasan milikmu sendiri.',
+        );
+      }
+    } on SocketException {
+      throw const ReviewCuratorException(
+        'Koneksi internet terputus. Ulasan belum terhapus, silakan coba lagi.',
+      );
+    } on PostgrestException catch (error) {
+      throw _mapPostgrestException(
+        error,
+        mutationType: _ReviewMutationType.delete,
+      );
+    } on ReviewCuratorException {
+      rethrow;
+    } catch (_) {
+      throw const ReviewCuratorException(
+        'Terjadi kendala saat menghapus ulasan. Silakan coba lagi.',
+      );
+    }
+  }
+
   String _requireAuthenticatedUserId() {
     final userId = currentUserId;
     if (userId == null || userId.trim().isEmpty) {
       throw const ReviewCuratorException(
-        'Sesi login tidak ditemukan. Silakan masuk terlebih dahulu sebelum menulis ulasan.',
+        'Sesi login tidak ditemukan. Silakan masuk terlebih dahulu.',
       );
     }
     return userId;
@@ -333,7 +501,7 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
 
   ReviewCuratorException _mapPostgrestException(
     PostgrestException error, {
-    required bool isInsert,
+    required _ReviewMutationType mutationType,
   }) {
     final code = (error.code ?? '').trim();
     final message = error.message.toLowerCase();
@@ -353,11 +521,24 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
     if (code == '42501' ||
         message.contains('row-level security') ||
         message.contains('permission denied')) {
-      return ReviewCuratorException(
-        isInsert
-            ? 'Ulasan hanya dapat dikirim pada warung yang sudah berstatus APPROVED.'
-            : 'Akses ditolak. Kamu hanya dapat mengubah ulasan milikmu sendiri.',
-      );
+      switch (mutationType) {
+        case _ReviewMutationType.insert:
+          return const ReviewCuratorException(
+            'Ulasan hanya dapat dikirim pada warung yang sudah berstatus APPROVED.',
+          );
+        case _ReviewMutationType.update:
+          return const ReviewCuratorException(
+            'Akses ditolak oleh kebijakan keamanan (RLS). Kamu hanya dapat mengubah ulasan milikmu sendiri.',
+          );
+        case _ReviewMutationType.delete:
+          return const ReviewCuratorException(
+            'Akses ditolak oleh kebijakan keamanan (RLS). Kamu tidak dapat menghapus ulasan milik pengguna lain.',
+          );
+        case _ReviewMutationType.read:
+          return const ReviewCuratorException(
+            'Akses membaca ulasan ditolak. Pastikan kamu sudah login dan warung berstatus APPROVED.',
+          );
+      }
     }
 
     if (message.contains('chk_score_taste_label') ||
@@ -378,6 +559,8 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
     );
   }
 }
+
+enum _ReviewMutationType { read, insert, update, delete }
 
 class _ValidatedReviewPayload {
   const _ValidatedReviewPayload({

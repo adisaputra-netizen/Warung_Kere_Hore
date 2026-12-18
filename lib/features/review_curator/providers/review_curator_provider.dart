@@ -27,6 +27,19 @@ class ReviewCuratorProvider extends ChangeNotifier {
   String? _submitErrorMessage;
   String? _successMessage;
 
+  // State TASK-14 (Daftar Ulasan Warung)
+  String _reviewsWarungId = '';
+  String _reviewsWarungName = '';
+  List<WarungReview> _reviews = const <WarungReview>[];
+  ReviewSortOrder _sortOrder = ReviewSortOrder.newest;
+  bool _isLoadingReviews = false;
+  bool _hasLoadedReviews = false;
+  String? _reviewsErrorMessage;
+  String? _deletingReviewId;
+  String? _deleteErrorMessage;
+  String? _reviewsActionMessage;
+  String? _sortValidationError;
+
   /// ID warung yang sedang diulas pada form.
   String get warungId => _warungId;
 
@@ -75,6 +88,102 @@ class ReviewCuratorProvider extends ChangeNotifier {
 
   /// Pesan sukses setelah ulasan berhasil dikirim atau diperbarui.
   String? get successMessage => _successMessage;
+
+  /// ID pengguna yang sedang aktif pada sesi autentikasi saat ini.
+  String? get currentUserId => _repository.currentUserId;
+
+  /// ID warung yang ulasannya sedang ditampilkan pada Screen 14 (`TASK-14`).
+  String get reviewsWarungId => _reviewsWarungId;
+
+  /// Nama warung pada Screen 14 (`TASK-14`).
+  String get reviewsWarungName => _reviewsWarungName;
+
+  /// Daftar ulasan yang sudah terurut sesuai [sortOrder] aktif.
+  List<WarungReview> get reviews => _sortReviews(_reviews, _sortOrder);
+
+  /// Urutan pengurutan ulasan aktif (`Terbaru`, `Skor Tertinggi`, `Skor Terendah`).
+  ReviewSortOrder get sortOrder => _sortOrder;
+
+  /// Status loading saat memuat daftar ulasan warung.
+  bool get isLoadingReviews => _isLoadingReviews;
+
+  /// Bernilai `true` setelah daftar ulasan selesai dimuat minimal sekali.
+  bool get hasLoadedReviews => _hasLoadedReviews;
+
+  /// Pesan error ramah pengguna saat gagal memuat daftar ulasan.
+  String? get reviewsErrorMessage => _reviewsErrorMessage;
+
+  /// ID ulasan yang sedang dalam proses penghapusan.
+  String? get deletingReviewId => _deletingReviewId;
+
+  /// Bernilai `true` saat proses hapus ulasan sedang berjalan.
+  bool get isDeletingReview => _deletingReviewId != null;
+
+  /// Pesan error ramah pengguna bila penghapusan ulasan gagal (termasuk RLS).
+  String? get deleteErrorMessage => _deleteErrorMessage;
+
+  /// Pesan sukses aksi pada daftar ulasan (mis. ulasan berhasil dihapus).
+  String? get reviewsActionMessage => _reviewsActionMessage;
+
+  /// Pesan validasi pilihan filter/pengurutan ulasan.
+  String? get sortValidationError => _sortValidationError;
+
+  /// Jumlah total ulasan pada warung yang sedang dilihat.
+  int get reviewCount => _reviews.length;
+
+  /// Rata-rata skor `1–10` dari seluruh ulasan warung, atau `null` bila kosong.
+  double? get averageReviewScore {
+    if (_reviews.isEmpty) {
+      return null;
+    }
+    final total = _reviews.fold<int>(0, (sum, item) => sum + item.score);
+    return total / _reviews.length;
+  }
+
+  /// Label rasa otomatis dari rata-rata skor ulasan warung.
+  String? get averageReviewTasteLabel {
+    final avg = averageReviewScore;
+    if (avg == null) {
+      return null;
+    }
+    final rounded = avg.round().clamp(
+          AppConstants.minRatingScore,
+          AppConstants.maxRatingScore,
+        );
+    return AppConstants.getRatingLabel(rounded);
+  }
+
+  /// Ukuran porsi yang paling dominan disebut oleh anak kos.
+  String? get dominantPortionSize {
+    if (_reviews.isEmpty) {
+      return null;
+    }
+    final counts = <String, int>{};
+    for (final review in _reviews) {
+      final portion = review.portionSize.trim();
+      if (portion.isNotEmpty) {
+        counts[portion] = (counts[portion] ?? 0) + 1;
+      }
+    }
+    if (counts.isEmpty) {
+      return null;
+    }
+    return counts.entries
+        .reduce((a, b) => a.value >= b.value ? a : b)
+        .key;
+  }
+
+  /// Bernilai `true` bila pengguna aktif sudah memiliki ulasan di daftar saat ini.
+  bool get hasUserReviewed => _reviews.any(isOwnReview);
+
+  /// Menentukan apakah [review] merupakan ulasan milik pengguna yang sedang login.
+  bool isOwnReview(WarungReview review) {
+    final uid = _repository.currentUserId?.trim();
+    if (uid == null || uid.isEmpty) {
+      return false;
+    }
+    return review.userId.trim() == uid;
+  }
 
   /// Memuat status ulasan pengguna saat halaman dibuka untuk menegakkan aturan
   /// anti-spam `UNIQUE(warung_id, user_id)`.
@@ -278,5 +387,196 @@ class ReviewCuratorProvider extends ChangeNotifier {
     _submitErrorMessage = null;
     _successMessage = null;
     notifyListeners();
+  }
+
+  /// Validasi pilihan filter pengurutan ulasan pada Screen 14 (`TASK-14`).
+  String? validateSortOrder(ReviewSortOrder? order) {
+    if (order == null || !ReviewSortOrder.values.contains(order)) {
+      return 'Pilihan urutan ulasan tidak valid.';
+    }
+    return null;
+  }
+
+  /// Memuat seluruh ulasan anak kos untuk [warungId] pada Screen 14 (`TASK-14`).
+  Future<void> loadWarungReviews({
+    required String warungId,
+    required String warungName,
+    ReviewSortOrder? sortOrder,
+  }) async {
+    final trimmedWarungId = warungId.trim();
+    final trimmedWarungName = warungName.trim();
+
+    _reviewsWarungId = trimmedWarungId;
+    _reviewsWarungName =
+        trimmedWarungName.isEmpty ? 'Warung Pilihan' : trimmedWarungName;
+    _reviewsErrorMessage = null;
+    _deleteErrorMessage = null;
+    _reviewsActionMessage = null;
+    _sortValidationError = null;
+
+    if (sortOrder != null) {
+      final sortError = validateSortOrder(sortOrder);
+      if (sortError != null) {
+        _sortValidationError = sortError;
+        notifyListeners();
+        return;
+      }
+      _sortOrder = sortOrder;
+    }
+
+    if (trimmedWarungId.isEmpty) {
+      _reviews = const <WarungReview>[];
+      _reviewsErrorMessage =
+          'ID warung tidak valid. Kembali ke halaman sebelumnya lalu pilih warung lagi.';
+      _hasLoadedReviews = true;
+      notifyListeners();
+      return;
+    }
+
+    _isLoadingReviews = true;
+    notifyListeners();
+
+    try {
+      final fetched = await _repository.fetchWarungReviews(
+        trimmedWarungId,
+        sortOrder: _sortOrder,
+      );
+      _reviews = List<WarungReview>.unmodifiable(
+        _sortReviews(fetched, _sortOrder),
+      );
+    } on ReviewCuratorException catch (error) {
+      _reviewsErrorMessage = error.message;
+    } catch (_) {
+      _reviewsErrorMessage =
+          'Gagal memuat daftar ulasan. Periksa koneksi internet lalu coba lagi.';
+    } finally {
+      _isLoadingReviews = false;
+      _hasLoadedReviews = true;
+      notifyListeners();
+    }
+  }
+
+  /// Mengubah urutan ulasan (Terbaru, Skor Tertinggi, Skor Terendah) beserta
+  /// validasi filter dan sinkronisasi data.
+  Future<void> changeSortOrder(ReviewSortOrder? newOrder) async {
+    final validationError = validateSortOrder(newOrder);
+    if (validationError != null) {
+      _sortValidationError = validationError;
+      notifyListeners();
+      return;
+    }
+
+    final targetOrder = newOrder!;
+    _sortValidationError = null;
+
+    if (targetOrder == _sortOrder && _hasLoadedReviews) {
+      return;
+    }
+
+    _sortOrder = targetOrder;
+    if (_reviewsWarungId.isEmpty) {
+      notifyListeners();
+      return;
+    }
+
+    await loadWarungReviews(
+      warungId: _reviewsWarungId,
+      warungName: _reviewsWarungName,
+      sortOrder: targetOrder,
+    );
+  }
+
+  /// Menghapus ulasan milik pengguna sendiri dengan perlindungan RLS server.
+  Future<bool> deleteOwnReview(WarungReview review) async {
+    if (_deletingReviewId != null) {
+      return false;
+    }
+
+    final trimmedReviewId = review.id.trim();
+    final trimmedWarungId = _reviewsWarungId.trim().isNotEmpty
+        ? _reviewsWarungId.trim()
+        : review.warungId.trim();
+
+    if (trimmedReviewId.isEmpty || trimmedWarungId.isEmpty) {
+      _deleteErrorMessage = 'Data ulasan tidak valid untuk dihapus.';
+      notifyListeners();
+      return false;
+    }
+
+    _deletingReviewId = trimmedReviewId;
+    _deleteErrorMessage = null;
+    _reviewsActionMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.deleteReview(
+        reviewId: trimmedReviewId,
+        warungId: trimmedWarungId,
+      );
+      _reviews = List<WarungReview>.unmodifiable(
+        _reviews.where((item) => item.id != trimmedReviewId),
+      );
+      _reviewsActionMessage = 'Ulasanmu berhasil dihapus.';
+      return true;
+    } on ReviewCuratorException catch (error) {
+      _deleteErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _deleteErrorMessage =
+          'Gagal menghapus ulasan. Periksa koneksi internet lalu coba lagi.';
+      return false;
+    } finally {
+      _deletingReviewId = null;
+      notifyListeners();
+    }
+  }
+
+  /// Menghapus pesan feedback aksi daftar ulasan setelah ditangani UI.
+  void clearReviewsFeedback() {
+    if (_deleteErrorMessage == null && _reviewsActionMessage == null) {
+      return;
+    }
+    _deleteErrorMessage = null;
+    _reviewsActionMessage = null;
+    notifyListeners();
+  }
+
+  List<WarungReview> _sortReviews(
+    List<WarungReview> source,
+    ReviewSortOrder order,
+  ) {
+    final copy = List<WarungReview>.from(source);
+    copy.sort((a, b) {
+      switch (order) {
+        case ReviewSortOrder.newest:
+          return _compareCreatedAtDesc(a.createdAt, b.createdAt);
+        case ReviewSortOrder.highestScore:
+          final scoreDiff = b.score.compareTo(a.score);
+          if (scoreDiff != 0) {
+            return scoreDiff;
+          }
+          return _compareCreatedAtDesc(a.createdAt, b.createdAt);
+        case ReviewSortOrder.lowestScore:
+          final scoreDiff = a.score.compareTo(b.score);
+          if (scoreDiff != 0) {
+            return scoreDiff;
+          }
+          return _compareCreatedAtDesc(a.createdAt, b.createdAt);
+      }
+    });
+    return copy;
+  }
+
+  int _compareCreatedAtDesc(DateTime? a, DateTime? b) {
+    if (a == null && b == null) {
+      return 0;
+    }
+    if (a == null) {
+      return 1;
+    }
+    if (b == null) {
+      return -1;
+    }
+    return b.compareTo(a);
   }
 }

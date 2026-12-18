@@ -24,3 +24,27 @@ Setelah selesai, jalankan `flutter analyze` pada file yang dibuat dan jelaskan a
   - Membuat `WriteReviewScreen` sesuai `AppTheme` dengan 4 state wajib (validasi, loading, initial/empty state, error + Coba Lagi).
   - File diubah: `lib/features/review_curator/data/review_curator_repository.dart`, `lib/features/review_curator/providers/review_curator_provider.dart`, `lib/features/review_curator/screens/write_review_screen.dart`, `docs/ai-log/2415051081_Made_Darma_Krisaryawan.md`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+
+
+## 2026-12-18 | TASK-14 - Daftar Ulasan Warung
+- **Prompt Asli:** "Kerjakan HANYA TASK-14 (Screen 14: Daftar Ulasan Warung) untuk Anggota 5 sesuai AGENTS.md, docs/ARCHITECTURE.md, dan docs/TASKS.md. Jangan mengerjakan TASK-15 atau mengubah folder fitur anggota lain.
+
+Ketentuan wajib:
+1. Isolasi & Arsitektur: Tetap hanya bekerja di `lib/features/review_curator/` dengan pola `Screen -> Provider -> Abstract Repository` (melengkapi `review_curator_repository.dart`, `review_curator_provider.dart`, dan membuat `screens/warung_reviews_screen.dart`). Dilarang mengimpor Supabase/SQLite di dalam `*_screen.dart`.
+2. Fungsionalitas TASK-14:
+   - Menerima argumen `warungId` dan `warungName`.
+   - Menampilkan seluruh ulasan anak kos pada warung tersebut beserta nama pengulas, skor 1–10, badge label rasa otomatis, dan badge ukuran porsi.
+   - Fitur filter/pengurutan ulasan: Terbaru, Skor Tertinggi, dan Skor Terendah.
+   - Tombol Edit (mengarah ke `/write-review`) dan Hapus (dengan dialog konfirmasi) HANYA ditampilkan pada ulasan milik user yang sedang login (`user_id == currentUserId`).
+   - Tangani kegagalan hapus lintas user dari RLS dengan pesan error ramah pengguna.
+3. Standar 4 state wajib: Validasi filter, State Loading saat memuat/menghapus ulasan, Empty State informatif (\"Belum ada ulasan anak kos untuk warung ini\"), dan Pesan Error ramah pengguna + tombol Coba Lagi.
+4. Design System wajib (`AppTheme`): Seluruh warna, tipografi Poppins, Card putih radius 16, dan tombol aksi mengacu pada `AppTheme` / `Theme.of(context)` tanpa hardcode warna acak.
+5. AI-Log: WAJIB append catatan baru ke `docs/ai-log/2415051081_Made_Darma_Krisaryawan.md` sesuai format AGENTS.md (jangan hapus catatan TASK-13).
+
+Setelah selesai, pastikan `flutter analyze` bersih dan beri ringkasan singkat alur filter & hapus ulasan."
+- **Tindakan Agen:**
+  - Menambahkan `ReviewSortOrder`, `fetchWarungReviews`, dan `deleteReview` (beserta penanganan penolakan RLS lintas user) pada `ReviewCuratorRepository` & `SupabaseReviewCuratorRepository`.
+  - Menambahkan state daftar ulasan, ringkasan rating, validasi filter urutan, pemeriksaan kepemilikan `isOwnReview`, dan `deleteOwnReview` di `ReviewCuratorProvider`.
+  - Membuat `WarungReviewsScreen` sesuai `AppTheme` dengan filter urutan, tombol Edit/Hapus khusus ulasan sendiri, dialog konfirmasi, loading, empty state, dan error + Coba Lagi.
+  - File diubah: `lib/features/review_curator/data/review_curator_repository.dart`, `lib/features/review_curator/providers/review_curator_provider.dart`, `lib/features/review_curator/screens/warung_reviews_screen.dart`, `docs/ai-log/2415051081_Made_Darma_Krisaryawan.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
