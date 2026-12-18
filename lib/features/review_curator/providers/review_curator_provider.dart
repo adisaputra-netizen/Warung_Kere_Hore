@@ -40,6 +40,18 @@ class ReviewCuratorProvider extends ChangeNotifier {
   String? _reviewsActionMessage;
   String? _sortValidationError;
 
+  // State TASK-15 (Dashboard Moderasi Kurator RLS)
+  List<PendingWarungSubmission> _pendingWarungs =
+      const <PendingWarungSubmission>[];
+  bool _isLoadingModeration = false;
+  bool _hasLoadedModeration = false;
+  bool _isCuratorAuthorized = true;
+  String? _moderationErrorMessage;
+  String? _moderatingWarungId;
+  String? _moderationActionError;
+  String? _moderationActionMessage;
+  final Map<String, String> _draftHalalOverrides = <String, String>{};
+
   /// ID warung yang sedang diulas pada form.
   String get warungId => _warungId;
 
@@ -184,6 +196,45 @@ class ReviewCuratorProvider extends ChangeNotifier {
     }
     return review.userId.trim() == uid;
   }
+
+  /// Daftar antrean pengajuan warung berstatus `PENDING` untuk Kurator (`TASK-15`).
+  List<PendingWarungSubmission> get pendingWarungs => _pendingWarungs;
+
+  /// Status loading saat memuat antrean moderasi Kurator.
+  bool get isLoadingModeration => _isLoadingModeration;
+
+  /// Bernilai `true` setelah antrean moderasi selesai diperiksa minimal sekali.
+  bool get hasLoadedModeration => _hasLoadedModeration;
+
+  /// Bernilai `false` apabila akun saat ini bukan `KURATOR` atau ditolak RLS.
+  bool get isCuratorAuthorized => _isCuratorAuthorized;
+
+  /// Pesan error ramah pengguna saat memuat antrean moderasi / penolakan RLS.
+  String? get moderationErrorMessage => _moderationErrorMessage;
+
+  /// ID warung yang sedang diproses keputusan Approve/Reject-nya.
+  String? get moderatingWarungId => _moderatingWarungId;
+
+  /// Bernilai `true` saat proses simpan keputusan moderasi sedang berlangsung.
+  bool get isModerating => _moderatingWarungId != null;
+
+  /// Pesan error ramah pengguna saat aksi Approve/Reject gagal.
+  String? get moderationActionError => _moderationActionError;
+
+  /// Pesan sukses setelah aksi Approve/Reject berhasil disimpan.
+  String? get moderationActionMessage => _moderationActionMessage;
+
+  /// Status kehalalan efektif untuk [warung] pada form moderasi Kurator
+  /// (terkunci `NON_HALAL` otomatis bila ada menu berjenis `Babi`).
+  String effectiveHalalStatusFor(PendingWarungSubmission warung) {
+    if (warung.containsPork) {
+      return AppConstants.halalStatusNonHalal;
+    }
+    return _draftHalalOverrides[warung.id] ?? warung.effectiveHalalStatus;
+  }
+
+  /// Bernilai `true` jika status kehalalan [warung] terkunci karena menu `Babi`.
+  bool isHalalLockedFor(PendingWarungSubmission warung) => warung.containsPork;
 
   /// Memuat status ulasan pengguna saat halaman dibuka untuk menegakkan aturan
   /// anti-spam `UNIQUE(warung_id, user_id)`.
@@ -578,5 +629,223 @@ class ReviewCuratorProvider extends ChangeNotifier {
       return -1;
     }
     return b.compareTo(a);
+  }
+
+  /// Memuat antrean warung berstatus `PENDING` khusus peran `KURATOR` (`TASK-15`).
+  Future<void> loadModerationQueue() async {
+    _isLoadingModeration = true;
+    _moderationErrorMessage = null;
+    _moderationActionError = null;
+    _moderationActionMessage = null;
+    notifyListeners();
+
+    try {
+      final isKurator = await _repository.isCurrentUserKurator();
+      if (!isKurator) {
+        _isCuratorAuthorized = false;
+        _pendingWarungs = const <PendingWarungSubmission>[];
+        _moderationErrorMessage =
+            'Akses ditolak (RLS): Dashboard Moderasi hanya dapat dibuka oleh akun dengan peran KURATOR.';
+        return;
+      }
+
+      _isCuratorAuthorized = true;
+      final queue = await _repository.fetchPendingWarungs();
+      _pendingWarungs = List<PendingWarungSubmission>.unmodifiable(queue);
+
+      // Sinkronkan draft override hanya untuk warung yang masih di antrean.
+      final activeIds = queue.map((w) => w.id).toSet();
+      _draftHalalOverrides.removeWhere((key, _) => !activeIds.contains(key));
+      for (final warung in queue) {
+        if (warung.containsPork) {
+          _draftHalalOverrides[warung.id] = AppConstants.halalStatusNonHalal;
+        }
+      }
+    } on ReviewCuratorException catch (error) {
+      if (error.isRlsDenied) {
+        _isCuratorAuthorized = false;
+        _pendingWarungs = const <PendingWarungSubmission>[];
+      }
+      _moderationErrorMessage = error.message;
+    } catch (_) {
+      _moderationErrorMessage =
+          'Gagal memuat antrean moderasi Kurator. Periksa koneksi internet lalu coba lagi.';
+    } finally {
+      _isLoadingModeration = false;
+      _hasLoadedModeration = true;
+      notifyListeners();
+    }
+  }
+
+  /// Mengubah pilihan status `HALAL` / `NON_HALAL` saat verifikasi Kurator.
+  /// Menolak perubahan ke `HALAL` apabila warung memiliki menu berjenis `Babi`.
+  void setDraftHalalStatus(PendingWarungSubmission warung, String newStatus) {
+    if (warung.containsPork) {
+      _draftHalalOverrides[warung.id] = AppConstants.halalStatusNonHalal;
+      _moderationActionError =
+          'Warung "${warung.name}" memiliki menu berjenis Babi sehingga status wajib terkunci NON_HALAL.';
+      notifyListeners();
+      return;
+    }
+
+    if (newStatus != AppConstants.halalStatusHalal &&
+        newStatus != AppConstants.halalStatusNonHalal) {
+      return;
+    }
+
+    _draftHalalOverrides[warung.id] = newStatus;
+    _moderationActionError = null;
+    _moderationActionMessage = null;
+    notifyListeners();
+  }
+
+  /// Validasi rentang harga kewajaran yang diperiksa Kurator.
+  String? validatePricePair(String minText, String maxText) {
+    final minVal = int.tryParse(minText.trim());
+    final maxVal = int.tryParse(maxText.trim());
+    if (minVal == null || minVal <= 0) {
+      return 'Harga minimum wajib berupa angka lebih dari 0.';
+    }
+    if (maxVal == null || maxVal < minVal) {
+      return 'Harga maksimum wajib >= harga minimum.';
+    }
+    return null;
+  }
+
+  /// Validasi catatan kurator (`curator_note` wajib diisi saat Reject).
+  String? validateCuratorNote(String? note, {required bool isReject}) {
+    if (isReject && (note == null || note.trim().isEmpty)) {
+      return 'Catatan kurator wajib diisi saat menolak pengajuan warung (tidak boleh kosong atau hanya spasi).';
+    }
+    return null;
+  }
+
+  /// Menyetujui pengajuan warung (`APPROVED`) beserta status halal & harga terverifikasi.
+  Future<bool> approveWarung({
+    required PendingWarungSubmission warung,
+    required String minPriceText,
+    required String maxPriceText,
+    String? curatorNote,
+  }) async {
+    if (_moderatingWarungId != null) {
+      return false;
+    }
+
+    final priceError = validatePricePair(minPriceText, maxPriceText);
+    if (priceError != null) {
+      _moderationActionError = priceError;
+      notifyListeners();
+      return false;
+    }
+
+    final parsedMin = int.parse(minPriceText.trim());
+    final parsedMax = int.parse(maxPriceText.trim());
+    final resolvedHalal = effectiveHalalStatusFor(warung);
+
+    return _executeModerationDecision(
+      warung: warung,
+      decisionStatus: AppConstants.warungStatusApproved,
+      halalStatus: resolvedHalal,
+      priceMin: parsedMin,
+      priceMax: parsedMax,
+      curatorNote: curatorNote,
+      successMessage:
+          'Warung "${warung.name}" disetujui (APPROVED) dan kini tampil di Katalog.',
+    );
+  }
+
+  /// Menolak pengajuan warung (`REJECTED`) dengan `curator_note` wajib.
+  Future<bool> rejectWarung({
+    required PendingWarungSubmission warung,
+    required String curatorNote,
+    String? minPriceText,
+    String? maxPriceText,
+  }) async {
+    if (_moderatingWarungId != null) {
+      return false;
+    }
+
+    final noteError = validateCuratorNote(curatorNote, isReject: true);
+    if (noteError != null) {
+      _moderationActionError = noteError;
+      notifyListeners();
+      return false;
+    }
+
+    int? parsedMin;
+    int? parsedMax;
+    if (minPriceText != null &&
+        maxPriceText != null &&
+        minPriceText.trim().isNotEmpty &&
+        maxPriceText.trim().isNotEmpty) {
+      final priceError = validatePricePair(minPriceText, maxPriceText);
+      if (priceError != null) {
+        _moderationActionError = priceError;
+        notifyListeners();
+        return false;
+      }
+      parsedMin = int.parse(minPriceText.trim());
+      parsedMax = int.parse(maxPriceText.trim());
+    }
+
+    final resolvedHalal = effectiveHalalStatusFor(warung);
+
+    return _executeModerationDecision(
+      warung: warung,
+      decisionStatus: AppConstants.warungStatusRejected,
+      halalStatus: resolvedHalal,
+      priceMin: parsedMin,
+      priceMax: parsedMax,
+      curatorNote: curatorNote.trim(),
+      successMessage:
+          'Pengajuan "${warung.name}" ditolak (REJECTED) beserta catatan perbaikan.',
+    );
+  }
+
+  Future<bool> _executeModerationDecision({
+    required PendingWarungSubmission warung,
+    required String decisionStatus,
+    required String halalStatus,
+    int? priceMin,
+    int? priceMax,
+    String? curatorNote,
+    required String successMessage,
+  }) async {
+    _moderatingWarungId = warung.id;
+    _moderationActionError = null;
+    _moderationActionMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.moderateWarung(
+        warungId: warung.id,
+        decisionStatus: decisionStatus,
+        halalStatus: halalStatus,
+        priceMin: priceMin,
+        priceMax: priceMax,
+        curatorNote: curatorNote,
+      );
+
+      _pendingWarungs = List<PendingWarungSubmission>.unmodifiable(
+        _pendingWarungs.where((item) => item.id != warung.id),
+      );
+      _draftHalalOverrides.remove(warung.id);
+      _moderationActionMessage = successMessage;
+      return true;
+    } on ReviewCuratorException catch (error) {
+      if (error.isRlsDenied) {
+        _isCuratorAuthorized = false;
+        _moderationErrorMessage = error.message;
+      }
+      _moderationActionError = error.message;
+      return false;
+    } catch (_) {
+      _moderationActionError =
+          'Gagal memproses keputusan moderasi. Periksa koneksi internet lalu coba lagi.';
+      return false;
+    } finally {
+      _moderatingWarungId = null;
+      notifyListeners();
+    }
   }
 }

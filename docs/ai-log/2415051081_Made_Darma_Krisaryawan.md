@@ -48,3 +48,26 @@ Setelah selesai, pastikan `flutter analyze` bersih dan beri ringkasan singkat al
   - Membuat `WarungReviewsScreen` sesuai `AppTheme` dengan filter urutan, tombol Edit/Hapus khusus ulasan sendiri, dialog konfirmasi, loading, empty state, dan error + Coba Lagi.
   - File diubah: `lib/features/review_curator/data/review_curator_repository.dart`, `lib/features/review_curator/providers/review_curator_provider.dart`, `lib/features/review_curator/screens/warung_reviews_screen.dart`, `docs/ai-log/2415051081_Made_Darma_Krisaryawan.md`.
 - **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+
+
+## 2026-12-18 | TASK-15 - Dashboard Moderasi Kurator RLS
+- **Prompt Asli:** "Kerjakan HANYA TASK-15 (Screen 15: Dashboard Moderasi Kurator RLS) untuk Anggota 5 sesuai AGENTS.md, docs/ARCHITECTURE.md, dan docs/TASKS.md. Jangan mengubah folder fitur anggota lain.
+
+Ketentuan wajib:
+1. Isolasi & Arsitektur: Tetap hanya bekerja di `lib/features/review_curator/` dengan pola `Screen -> Provider -> Abstract Repository` (melengkapi `review_curator_repository.dart`, `review_curator_provider.dart`, dan membuat `screens/curator_moderation_screen.dart`). Dilarang mengimpor Supabase/SQLite di dalam `*_screen.dart`.
+2. Fungsionalitas TASK-15:
+   - Dashboard khusus peran `KURATOR` (dilindungi RLS Supabase) untuk mengambil dan meninjau antrean warung berstatus `PENDING` beserta daftar `warung_menus`, foto warung, dan patokan alamat kos (`address_landmark`).
+   - Fitur memverifikasi atau mengoreksi status `HALAL` / `NON_HALAL` (WAJIB mengunci otomatis `NON_HALAL` jika terdapat menu berjenis `Babi`) dan kewajaran harga sebelum disetujui.
+   - Aksi **Approve** (ubah status menjadi `APPROVED`, isi `verified_by`) dan **Reject** (ubah status menjadi `REJECTED`, isi `verified_by` dan `curator_note`).
+   - Validasi ketat: `curator_note` WAJIB diisi saat menekan Reject (tidak boleh kosong atau hanya spasi).
+3. Standar 4 state wajib: Validasi input (`curator_note` & aturan `Babi -> NON_HALAL`), State Loading saat memuat antrean/memproses keputusan, Empty State saat seluruh antrean `PENDING` sudah bersih, dan Pesan Error ramah pengguna jika akses ditolak oleh RLS (mis. diakses akun `MAHASISWA`) atau koneksi gagal.
+4. Design System wajib (`AppTheme`): Background `#FFF4DF`, tombol utama `#F5A623` radius 16, Card putih radius 16, warna hijau `#276749` khusus label Halal/Approve, warna merah `#E94B35` khusus peringatan/Non-Halal/Reject, font Poppins. Dilarang hardcode warna acak.
+5. AI-Log: WAJIB append catatan baru ke `docs/ai-log/2415051081_Made_Darma_Krisaryawan.md` sesuai format AGENTS.md.
+
+Setelah selesai, jalankan `flutter analyze` dan jelaskan alur verifikasi RLS Kurator dari UI sampai Repository agar saya siap menjelaskannya saat presentasi tanpa AI."
+- **Tindakan Agen:**
+  - Menambahkan `PendingWarungMenu`, `PendingWarungSubmission`, `isCurrentUserKurator`, `fetchPendingWarungs`, dan `moderateWarung` (termasuk kunci `Babi -> NON_HALAL` dan error RLS ramah pengguna) pada `review_curator_repository.dart`.
+  - Menambahkan state antrean moderasi, validasi `curator_note` & harga, kontrol kunci `Babi -> NON_HALAL`, serta `approveWarung` / `rejectWarung` di `ReviewCuratorProvider`.
+  - Membuat `CuratorModerationScreen` sesuai `AppTheme` dengan tinjauan foto/menu/patokan kos, akses ditolak RLS, loading, empty state antrean bersih, dan error + Coba Lagi.
+  - File diubah: `lib/features/review_curator/data/review_curator_repository.dart`, `lib/features/review_curator/providers/review_curator_provider.dart`, `lib/features/review_curator/screens/curator_moderation_screen.dart`, `docs/ai-log/2415051081_Made_Darma_Krisaryawan.md`.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]

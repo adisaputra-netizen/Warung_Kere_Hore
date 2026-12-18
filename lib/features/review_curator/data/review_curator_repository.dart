@@ -10,12 +10,16 @@ class ReviewCuratorException implements Exception {
   const ReviewCuratorException(
     this.message, {
     this.isDuplicateReview = false,
+    this.isRlsDenied = false,
   });
 
   final String message;
 
   /// Bernilai `true` apabila error dipicu oleh constraint `UNIQUE(warung_id, user_id)`.
   final bool isDuplicateReview;
+
+  /// Bernilai `true` apabila aksi ditolak oleh kebijakan RLS Supabase / peran bukan Kurator.
+  final bool isRlsDenied;
 
   @override
   String toString() => message;
@@ -111,6 +115,184 @@ enum ReviewSortOrder {
   final String label;
 }
 
+/// Model item menu (`warung_menus`) yang ditinjau oleh Kurator pada Screen 15.
+class PendingWarungMenu {
+  const PendingWarungMenu({
+    required this.id,
+    required this.warungId,
+    required this.menuName,
+    required this.price,
+    required this.category,
+    required this.foodType,
+  });
+
+  final String id;
+  final String warungId;
+  final String menuName;
+  final int price;
+  final String category;
+  final String foodType;
+
+  /// Bernilai `true` bila menu menggunakan jenis bahan `Babi` (mengunci `NON_HALAL`).
+  bool get isPork => foodType.trim().toLowerCase() == 'babi';
+
+  factory PendingWarungMenu.fromJson(Map<String, dynamic> json) {
+    return PendingWarungMenu(
+      id: (json['id'] ?? '').toString(),
+      warungId: (json['warung_id'] ?? '').toString(),
+      menuName: (json['menu_name'] ?? json['name'] ?? '').toString().trim(),
+      price: _parseIntValue(json['price']),
+      category: (json['category'] ?? '').toString().trim(),
+      foodType: (json['food_type'] ?? json['type'] ?? '').toString().trim(),
+    );
+  }
+}
+
+/// Model pengajuan warung berstatus `PENDING` untuk moderasi Kurator (`TASK-15`).
+class PendingWarungSubmission {
+  const PendingWarungSubmission({
+    required this.id,
+    required this.submittedBy,
+    required this.name,
+    required this.halalStatus,
+    required this.priceMin,
+    required this.priceMax,
+    required this.addressLandmark,
+    required this.status,
+    this.submitterName,
+    this.latitude,
+    this.longitude,
+    this.photoUrl,
+    this.curatorNote,
+    this.verifiedBy,
+    this.createdAt,
+    this.menus = const <PendingWarungMenu>[],
+  });
+
+  final String id;
+  final String submittedBy;
+  final String? submitterName;
+  final String name;
+  final String halalStatus;
+  final int priceMin;
+  final int priceMax;
+  final String addressLandmark;
+  final double? latitude;
+  final double? longitude;
+  final String? photoUrl;
+  final String status;
+  final String? curatorNote;
+  final String? verifiedBy;
+  final DateTime? createdAt;
+  final List<PendingWarungMenu> menus;
+
+  /// Bernilai `true` jika minimal satu menu berjenis `Babi`.
+  bool get containsPork => menus.any((menu) => menu.isPork);
+
+  /// Status kehalalan efektif (wajib `NON_HALAL` bila terdapat menu `Babi`).
+  String get effectiveHalalStatus =>
+      containsPork ? AppConstants.halalStatusNonHalal : halalStatus;
+
+  /// Harga minimum aktual dari daftar `warung_menus` (bila menu tersedia).
+  int? get menuMinPrice {
+    final prices = menus.map((m) => m.price).where((p) => p > 0).toList();
+    if (prices.isEmpty) {
+      return null;
+    }
+    return prices.reduce((a, b) => a < b ? a : b);
+  }
+
+  /// Harga maksimum aktual dari daftar `warung_menus` (bila menu tersedia).
+  int? get menuMaxPrice {
+    final prices = menus.map((m) => m.price).where((p) => p > 0).toList();
+    if (prices.isEmpty) {
+      return null;
+    }
+    return prices.reduce((a, b) => a > b ? a : b);
+  }
+
+  factory PendingWarungSubmission.fromJson(Map<String, dynamic> json) {
+    final rawMenus = json['warung_menus'];
+    final parsedMenus = rawMenus is List
+        ? rawMenus
+              .whereType<Map<String, dynamic>>()
+              .map(PendingWarungMenu.fromJson)
+              .toList(growable: false)
+        : const <PendingWarungMenu>[];
+
+    final String resolvedHalalStatus;
+    if (json['is_halal'] is bool) {
+      resolvedHalalStatus = (json['is_halal'] as bool)
+          ? AppConstants.halalStatusHalal
+          : AppConstants.halalStatusNonHalal;
+    } else {
+      final rawHalal =
+          (json['halal_status'] ?? AppConstants.halalStatusHalal)
+              .toString()
+              .trim()
+              .toUpperCase();
+      resolvedHalalStatus = rawHalal == AppConstants.halalStatusNonHalal
+          ? AppConstants.halalStatusNonHalal
+          : AppConstants.halalStatusHalal;
+    }
+
+    String? resolvedSubmitterName;
+    final rawProfile = json['profiles'];
+    if (rawProfile is Map<String, dynamic>) {
+      final fullName = (rawProfile['full_name'] ?? '').toString().trim();
+      if (fullName.isNotEmpty) {
+        resolvedSubmitterName = fullName;
+      }
+    }
+
+    final rawPhoto =
+        (json['photo_url'] ?? json['food_photo_url'] ?? '').toString().trim();
+    final rawLandmark =
+        (json['address_landmark'] ?? json['address_note'] ?? '')
+            .toString()
+            .trim();
+    final rawNote = (json['curator_note'] ?? '').toString().trim();
+    final rawVerifiedBy = (json['verified_by'] ?? '').toString().trim();
+    final rawCreatedAt = json['created_at'];
+
+    var parsedMin = _parseIntValue(json['price_min']);
+    var parsedMax = _parseIntValue(json['price_max']);
+    final menuPrices =
+        parsedMenus.map((m) => m.price).where((p) => p > 0).toList();
+    if (menuPrices.isNotEmpty) {
+      if (parsedMin <= 0) {
+        parsedMin = menuPrices.reduce((a, b) => a < b ? a : b);
+      }
+      if (parsedMax <= 0) {
+        parsedMax = menuPrices.reduce((a, b) => a > b ? a : b);
+      }
+    }
+
+    return PendingWarungSubmission(
+      id: (json['id'] ?? '').toString(),
+      submittedBy: (json['submitted_by'] ?? '').toString(),
+      submitterName: resolvedSubmitterName,
+      name: (json['name'] ?? '').toString().trim(),
+      halalStatus: resolvedHalalStatus,
+      priceMin: parsedMin,
+      priceMax: parsedMax,
+      addressLandmark: rawLandmark,
+      latitude: _parseDoubleValue(json['latitude'] ?? json['lat']),
+      longitude: _parseDoubleValue(json['longitude'] ?? json['lng']),
+      photoUrl: rawPhoto.isEmpty ? null : rawPhoto,
+      status: (json['status'] ?? AppConstants.warungStatusPending)
+          .toString()
+          .trim(),
+      curatorNote: rawNote.isEmpty ? null : rawNote,
+      verifiedBy: rawVerifiedBy.isEmpty ? null : rawVerifiedBy,
+      createdAt: rawCreatedAt is String && rawCreatedAt.isNotEmpty
+          ? DateTime.tryParse(rawCreatedAt)
+          : null,
+      menus: parsedMenus,
+    );
+  }
+}
+
 /// Kontrak abstrak repository modul `review_curator` untuk mendukung
 /// Dependency Injection & automated testing memakai *fake repository*.
 abstract interface class ReviewCuratorRepository {
@@ -148,6 +330,24 @@ abstract interface class ReviewCuratorRepository {
   Future<void> deleteReview({
     required String reviewId,
     required String warungId,
+  });
+
+  /// Memeriksa apakah pengguna aktif memiliki peran `KURATOR` pada tabel `profiles`.
+  Future<bool> isCurrentUserKurator();
+
+  /// Mengambil antrean pengajuan warung berstatus `PENDING` beserta `warung_menus`
+  /// (khusus akun `KURATOR` dan dilindungi Supabase RLS).
+  Future<List<PendingWarungSubmission>> fetchPendingWarungs();
+
+  /// Menyetujui (`APPROVED`) atau menolak (`REJECTED`) pengajuan warung beserta
+  /// verifikasi status halal, harga, `verified_by`, dan `curator_note`.
+  Future<void> moderateWarung({
+    required String warungId,
+    required String decisionStatus,
+    required String halalStatus,
+    int? priceMin,
+    int? priceMax,
+    String? curatorNote,
   });
 }
 
@@ -558,6 +758,203 @@ class SupabaseReviewCuratorRepository implements ReviewCuratorRepository {
       'Gagal memproses ulasan di server (${error.message}).',
     );
   }
+
+  @override
+  Future<bool> isCurrentUserKurator() async {
+    final userId = _requireAuthenticatedUserId();
+    try {
+      final profile = await _supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', userId)
+          .maybeSingle();
+
+      final role = (profile?['role'] ?? '').toString().trim().toUpperCase();
+      return role == AppConstants.roleKurator.toUpperCase();
+    } on SocketException {
+      throw const ReviewCuratorException(
+        'Koneksi internet terputus saat memverifikasi peran Kurator. Silakan coba lagi.',
+      );
+    } on PostgrestException catch (error) {
+      throw _mapModerationPostgrestException(error);
+    } catch (_) {
+      throw const ReviewCuratorException(
+        'Gagal memverifikasi peran Kurator. Silakan coba lagi.',
+      );
+    }
+  }
+
+  @override
+  Future<List<PendingWarungSubmission>> fetchPendingWarungs() async {
+    _requireAuthenticatedUserId();
+    await _ensureKuratorRole();
+
+    try {
+      final response = await _supabase
+          .from('warungs')
+          .select('*, warung_menus (*)')
+          .eq('status', AppConstants.warungStatusPending)
+          .order('created_at', ascending: true);
+
+      return (response as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map(PendingWarungSubmission.fromJson)
+          .toList(growable: false);
+    } on SocketException {
+      throw const ReviewCuratorException(
+        'Koneksi internet terputus. Antrean moderasi belum dapat dimuat.',
+      );
+    } on PostgrestException catch (error) {
+      throw _mapModerationPostgrestException(error);
+    } on ReviewCuratorException {
+      rethrow;
+    } catch (_) {
+      throw const ReviewCuratorException(
+        'Gagal memuat antrean moderasi Kurator. Silakan coba lagi.',
+      );
+    }
+  }
+
+  @override
+  Future<void> moderateWarung({
+    required String warungId,
+    required String decisionStatus,
+    required String halalStatus,
+    int? priceMin,
+    int? priceMax,
+    String? curatorNote,
+  }) async {
+    final userId = _requireAuthenticatedUserId();
+    await _ensureKuratorRole();
+
+    final trimmedWarungId = warungId.trim();
+    if (trimmedWarungId.isEmpty) {
+      throw const ReviewCuratorException('ID pengajuan warung tidak valid.');
+    }
+
+    final normalizedDecision = decisionStatus.trim().toUpperCase();
+    if (normalizedDecision != AppConstants.warungStatusApproved &&
+        normalizedDecision != AppConstants.warungStatusRejected) {
+      throw const ReviewCuratorException('Keputusan moderasi tidak valid.');
+    }
+
+    final trimmedNote = (curatorNote ?? '').trim();
+    if (normalizedDecision == AppConstants.warungStatusRejected &&
+        trimmedNote.isEmpty) {
+      throw const ReviewCuratorException(
+        'Catatan kurator wajib diisi saat menolak pengajuan warung.',
+      );
+    }
+
+    var resolvedHalal = halalStatus.trim().toUpperCase();
+    if (resolvedHalal != AppConstants.halalStatusHalal &&
+        resolvedHalal != AppConstants.halalStatusNonHalal) {
+      throw const ReviewCuratorException('Status kehalalan tidak valid.');
+    }
+
+    if (priceMin != null && priceMin <= 0) {
+      throw const ReviewCuratorException(
+        'Harga minimum harus lebih besar dari Rp0.',
+      );
+    }
+    if (priceMin != null && priceMax != null && priceMax < priceMin) {
+      throw const ReviewCuratorException(
+        'Harga maksimum tidak boleh lebih kecil dari harga minimum.',
+      );
+    }
+
+    try {
+      // Verifikasi ulang menu warung untuk menegakkan aturan Babi -> NON_HALAL.
+      final menuRows = await _supabase
+          .from('warung_menus')
+          .select('food_type')
+          .eq('warung_id', trimmedWarungId);
+
+      final hasPorkMenu = (menuRows as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .any(
+            (row) =>
+                (row['food_type'] ?? '').toString().trim().toLowerCase() ==
+                'babi',
+          );
+
+      if (hasPorkMenu) {
+        resolvedHalal = AppConstants.halalStatusNonHalal;
+      }
+
+      final updatePayload = <String, dynamic>{
+        'status': normalizedDecision,
+        'halal_status': resolvedHalal,
+        'verified_by': userId,
+        'curator_note': trimmedNote.isEmpty ? null : trimmedNote,
+        'price_min': ?priceMin,
+        'price_max': ?priceMax,
+      };
+
+      final updated = await _supabase
+          .from('warungs')
+          .update(updatePayload)
+          .eq('id', trimmedWarungId)
+          .select('id')
+          .maybeSingle();
+
+      if (updated == null) {
+        throw const ReviewCuratorException(
+          'Akses ditolak oleh kebijakan keamanan (RLS) atau pengajuan warung sudah diproses.',
+          isRlsDenied: true,
+        );
+      }
+    } on SocketException {
+      throw const ReviewCuratorException(
+        'Koneksi internet terputus. Keputusan moderasi belum tersimpan.',
+      );
+    } on PostgrestException catch (error) {
+      throw _mapModerationPostgrestException(error);
+    } on ReviewCuratorException {
+      rethrow;
+    } catch (_) {
+      throw const ReviewCuratorException(
+        'Terjadi kendala saat menyimpan keputusan moderasi. Silakan coba lagi.',
+      );
+    }
+  }
+
+  Future<void> _ensureKuratorRole() async {
+    final isKurator = await isCurrentUserKurator();
+    if (!isKurator) {
+      throw const ReviewCuratorException(
+        'Akses ditolak (RLS): Hanya akun dengan peran KURATOR yang dapat mengakses atau memproses Dashboard Moderasi.',
+        isRlsDenied: true,
+      );
+    }
+  }
+
+  ReviewCuratorException _mapModerationPostgrestException(
+    PostgrestException error,
+  ) {
+    final code = (error.code ?? '').trim();
+    final message = error.message.toLowerCase();
+
+    if (code == '42501' ||
+        message.contains('row-level security') ||
+        message.contains('permission denied') ||
+        message.contains('is_kurator')) {
+      return const ReviewCuratorException(
+        'Akses ditolak oleh kebijakan RLS Supabase: Hanya akun KURATOR yang diizinkan memverifikasi atau mengubah status warung.',
+        isRlsDenied: true,
+      );
+    }
+
+    if (message.contains('check constraint')) {
+      return const ReviewCuratorException(
+        'Data status, kehalalan, atau harga warung tidak sesuai aturan database.',
+      );
+    }
+
+    return ReviewCuratorException(
+      'Gagal memproses moderasi di server (${error.message}).',
+    );
+  }
 }
 
 enum _ReviewMutationType { read, insert, update, delete }
@@ -586,4 +983,27 @@ int _parseScore(dynamic value) {
     return AppConstants.minRatingScore;
   }
   return parsed.clamp(AppConstants.minRatingScore, AppConstants.maxRatingScore);
+}
+
+int _parseIntValue(dynamic value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is num) {
+    return value.toInt();
+  }
+  return int.tryParse(value?.toString() ?? '') ?? 0;
+}
+
+double? _parseDoubleValue(dynamic value) {
+  if (value == null) {
+    return null;
+  }
+  if (value is double) {
+    return value;
+  }
+  if (value is num) {
+    return value.toDouble();
+  }
+  return double.tryParse(value.toString());
 }
