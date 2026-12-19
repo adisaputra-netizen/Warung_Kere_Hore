@@ -6,12 +6,33 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/env_config.dart';
 import 'core/constants/app_constants.dart';
 import 'core/database/sqlite_helper.dart';
+import 'core/navigation/main_navigation_shell.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth_profile/data/auth_repository.dart';
 import 'features/auth_profile/providers/auth_provider.dart';
 import 'features/auth_profile/screens/login_screen.dart';
 import 'features/auth_profile/screens/profile_about_screen.dart';
 import 'features/auth_profile/screens/register_screen.dart';
+import 'features/budget_tracker/data/budget_repository.dart';
+import 'features/budget_tracker/providers/budget_provider.dart';
+import 'features/budget_tracker/screens/add_expense_screen.dart';
+import 'features/budget_tracker/screens/budget_calculator_screen.dart';
+import 'features/budget_tracker/screens/budget_history_screen.dart';
+import 'features/review_curator/data/review_curator_repository.dart';
+import 'features/review_curator/providers/review_curator_provider.dart';
+import 'features/review_curator/screens/curator_moderation_screen.dart';
+import 'features/review_curator/screens/warung_reviews_screen.dart';
+import 'features/review_curator/screens/write_review_screen.dart';
+import 'features/warung_catalog/data/warung_catalog_repository.dart';
+import 'features/warung_catalog/providers/warung_catalog_provider.dart';
+import 'features/warung_catalog/screens/warung_detail_screen.dart';
+import 'features/warung_catalog/screens/warung_filter_screen.dart';
+import 'features/warung_catalog/screens/warung_home_screen.dart';
+import 'features/warung_submit/data/warung_submit_repository.dart';
+import 'features/warung_submit/providers/warung_submit_provider.dart';
+import 'features/warung_submit/screens/location_picker_screen.dart';
+import 'features/warung_submit/screens/warung_draft_status_screen.dart';
+import 'features/warung_submit/screens/warung_form_screen.dart';
 
 /// Alias kompatibilitas untuk pengujian bawaan Flutter.
 typedef MyApp = WarungKereHoreApp;
@@ -59,9 +80,45 @@ class WarungKereHoreApp extends StatelessWidget {
             autoInitialize: startupError == null,
           ),
         ),
-        // Provider fitur dari masing-masing anggota (budget_tracker,
-        // warung_catalog, warung_submit, review_curator) didaftarkan di sini
-        // sesuai progres pengerjaan TASK-04 s.d. TASK-15.
+        Provider<BudgetRepository>(
+          create: (context) {
+            final authProvider = context.read<AuthProvider>();
+            return LocalBudgetRepository(
+              sqliteHelper: context.read<SqliteHelper>(),
+              activeUserIdResolver: () => authProvider.currentUserId,
+            );
+          },
+        ),
+        ChangeNotifierProvider<BudgetProvider>(
+          create: (context) => BudgetProvider(
+            context.read<BudgetRepository>(),
+            initialUserId: context.read<AuthProvider>().currentUserId,
+          ),
+        ),
+        Provider<WarungCatalogRepository>(
+          create: (_) => SupabaseWarungCatalogRepository(),
+        ),
+        ChangeNotifierProvider<WarungCatalogProvider>(
+          create: (context) => WarungCatalogProvider(
+            repository: context.read<WarungCatalogRepository>(),
+          ),
+        ),
+        Provider<WarungSubmitRepository>(
+          create: (_) => SupabaseWarungSubmitRepository(),
+        ),
+        ChangeNotifierProvider<WarungSubmitProvider>(
+          create: (context) => WarungSubmitProvider(
+            repository: context.read<WarungSubmitRepository>(),
+          ),
+        ),
+        Provider<ReviewCuratorRepository>(
+          create: (_) => SupabaseReviewCuratorRepository(),
+        ),
+        ChangeNotifierProvider<ReviewCuratorProvider>(
+          create: (context) => ReviewCuratorProvider(
+            repository: context.read<ReviewCuratorRepository>(),
+          ),
+        ),
         ...featureProviders,
       ],
       child: MaterialApp(
@@ -71,18 +128,86 @@ class WarungKereHoreApp extends StatelessWidget {
         routes: <String, WidgetBuilder>{
           '/login': (_) => const LoginScreen(),
           '/register': (_) => const RegisterScreen(),
+          '/home': (_) => const MainNavigationShell(),
           '/profile': (_) => const ProfileAboutScreen(),
+          '/budget-calculator': (_) => const BudgetCalculatorScreen(),
+          '/add-expense': (_) => const AddExpenseScreen(),
+          '/budget-history': (_) => const BudgetHistoryScreen(),
+          '/warung-home': (_) => const WarungHomeScreen(),
+          '/warung-form': (_) => const WarungFormScreen(),
+          '/location-picker': (_) => const LocationPickerScreen(),
+          '/warung-drafts': (_) => const WarungDraftStatusScreen(),
+          '/write-review': (_) => const WriteReviewScreen(),
+          '/warung-reviews': (_) => const WarungReviewsScreen(),
+          '/curator-moderation': (_) => const CuratorModerationScreen(),
         },
+        onGenerateRoute: _onGenerateRoute,
         home: _AuthGate(startupError: startupError),
       ),
     );
+  }
+
+  Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
+    switch (settings.name) {
+      case '/warung-filter':
+        final args = settings.arguments;
+        int? initialMaxPrice;
+        if (args is Map && args['initialMaxPrice'] is num) {
+          initialMaxPrice = (args['initialMaxPrice'] as num).toInt();
+        } else if (args is int) {
+          initialMaxPrice = args;
+        }
+        return MaterialPageRoute<bool>(
+          settings: settings,
+          builder: (_) => WarungFilterScreen(initialMaxPrice: initialMaxPrice),
+        );
+      case '/warung-detail':
+        final args = settings.arguments;
+        String warungId = '';
+        WarungCatalogItem? initialWarung;
+        if (args is String) {
+          warungId = args;
+        } else if (args is Map) {
+          warungId = (args['warungId'] ?? '').toString();
+          final rawWarung = args['initialWarung'];
+          if (rawWarung is WarungCatalogItem) {
+            initialWarung = rawWarung;
+          }
+        }
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (context) => WarungDetailScreen(
+            warungId: warungId,
+            initialWarung: initialWarung,
+            onOpenReviews: (String id, String name) {
+              Navigator.of(context).pushNamed(
+                '/warung-reviews',
+                arguments: <String, dynamic>{
+                  'warungId': id,
+                  'warungName': name,
+                },
+              );
+            },
+            onWriteReview: (String id, String name) {
+              Navigator.of(context).pushNamed(
+                '/write-review',
+                arguments: <String, dynamic>{
+                  'warungId': id,
+                  'warungName': name,
+                },
+              );
+            },
+          ),
+        );
+      default:
+        return null;
+    }
   }
 }
 
 /// Penjaga sesi awal: apabila sesi Supabase sudah aktif (`currentSession != null`),
 /// profil dimuat lewat [AuthProvider] dan halaman awal langsung diarahkan ke
-/// [ProfileAboutScreen] (sementara untuk pengujian modul Anggota 1); bila belum,
-/// menampilkan [LoginScreen].
+/// [MainNavigationShell]; bila belum, menampilkan [LoginScreen].
 class _AuthGate extends StatelessWidget {
   const _AuthGate({this.startupError});
 
@@ -104,7 +229,7 @@ class _AuthGate extends StatelessWidget {
       return const LoginScreen();
     }
 
-    return const ProfileAboutScreen();
+    return const MainNavigationShell();
   }
 }
 

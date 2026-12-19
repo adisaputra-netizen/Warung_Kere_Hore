@@ -259,3 +259,25 @@ Dokumen ini mencatat riwayat otomatis setiap eksekusi perintah dan perubahan fil
   - Menghapus konstanta lokal `_roleKurator` di `register_screen.dart` dan menggantinya dengan `AppConstants.roleKurator`, serta memverifikasi seluruh file di `lib/features/auth_profile/` bebas dari `.toUpperCase()` atau literal `'KURATOR'`.
   - File dibuat/diubah/dihapus: dibuat *(tidak ada)*; diubah `lib/core/constants/app_constants.dart`, `lib/features/auth_profile/data/auth_repository.dart`, `lib/features/auth_profile/providers/auth_provider.dart`, `lib/features/auth_profile/screens/register_screen.dart`, `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`; dihapus *(tidak ada)*.
 - **Verifikasi Mahasiswa:** Sudah dicek dengan `flutter analyze` dengan hasil `No issues found`. Memahami perubahan penyeragaman `AppConstants.roleKurator` menjadi huruf kecil `'kurator'` agar konsisten dengan `AppConstants.roleNgekos = 'ngekos'` dan aturan `check constraint` tabel `profiles` di Supabase, penggantian `.toUpperCase()` ke `.toLowerCase()` pada `auth_repository.dart` dan `auth_provider.dart`, serta penggantian `_roleKurator` menjadi `AppConstants.roleKurator` pada `register_screen.dart`.
+
+## 2026-12-19 | TASK-16 - Integrasi MainNavigationShell & Routing Lintas Modul
+- **Prompt Asli:**
+  ```text
+  Semua modul Anggota 1 s.d. Anggota 5 sudah di-merge ke main, tetapi setelah login aplikasi masih langsung masuk ke `ProfileAboutScreen` tanpa navigasi ke modul lain.
+
+  Tolong:
+  1. Periksa seluruh file screen yang tersedia di dalam `lib/features/` (auth_profile, budget, catalog, warung_submit, review_curator atau nama folder serupa).
+  2. Buat atau perbarui halaman navigasi utama (misalnya `MainNavigationShell` dengan `BottomNavigationBar`) yang menyambungkan modul-modul tersebut menjadi tab utama yang rapi (minimal: Katalog/Beranda, Budget, Tambah Warung, Review/Kurator jika role kurator, dan Profil).
+  3. Hubungkan `lib/main.dart` agar setelah pengguna login berhasil, aplikasi langsung mengarah ke `MainNavigationShell` tersebut (bukan hanya `ProfileAboutScreen`).
+  4. Pastikan pengecekan role kurator tetap menggunakan `AppConstants.roleKurator` (`'kurator'`) atau getter `isKurator` dari `AuthProvider`.
+  5. Jangan ubah logika internal fitur milik anggota lain kecuali jika ada import/parameter yang wajib disesuaikan.
+  6. JANGAN menjalankan `git commit` atau `git push`.
+
+  Catat tindakan ini di bagian paling bawah `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`.
+  ```
+- **Tindakan Agen:**
+  - Memeriksa seluruh 15 screen aktif & provider pada 5 modul (`auth_profile`, `budget_tracker`, `warung_catalog`, `warung_submit`, `review_curator`) dan membuat `MainNavigationShell` berbasis `BottomNavigationBar` (`IndexedStack`) dengan tab **Beranda**, **Budget**, **Tambah**, **Kurator** (hanya muncul bila `AuthProvider.isKurator` atau `role == AppConstants.roleKurator`), dan **Profil**, mengikuti Design System `AppTheme`.
+  - Mendaftarkan seluruh `Repository` & `Provider` kelima modul di `MultiProvider` serta seluruh named routes / `onGenerateRoute` (`/home`, `/login`, `/register`, `/profile`, `/budget-calculator`, `/add-expense`, `/budget-history`, `/warung-home`, `/warung-filter`, `/warung-detail`, `/warung-form`, `/location-picker`, `/warung-drafts`, `/write-review`, `/warung-reviews`, `/curator-moderation`) pada `lib/main.dart`.
+  - Mengubah tujuan navigasi pasca-login, pasca-register, dan sesi aktif di `_AuthGate` (`lib/main.dart`), `login_screen.dart`, serta `register_screen.dart` menjadi `MainNavigationShell`, tanpa mengubah logika internal modul anggota lain.
+  - File dibuat/diubah/dihapus: dibuat `lib/core/navigation/main_navigation_shell.dart`; diubah `lib/main.dart`, `lib/features/auth_profile/screens/login_screen.dart`, `lib/features/auth_profile/screens/register_screen.dart`, `docs/ai-log/2415051005_Kadek_Adi_Saputra.md`; dihapus *(tidak ada)*.
+- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]

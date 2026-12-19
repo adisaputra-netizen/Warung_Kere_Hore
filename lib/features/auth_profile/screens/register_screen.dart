@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/navigation/main_navigation_shell.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 import 'login_screen.dart';
-import 'profile_about_screen.dart';
 
 /// Screen 2 (`TASK-02`): Halaman Registrasi Akun Baru (Lokasi Kos & Peran).
 ///
@@ -161,7 +161,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
-          builder: (_) => const ProfileAboutScreen(),
+          builder: (_) => const MainNavigationShell(),
         ),
         (Route<dynamic> route) => false,
       );
