@@ -37,7 +37,7 @@ Aturan & Spesifikasi Wajib:
   - Membuat kontrak `BudgetRepository` dan `LocalBudgetRepository` dengan upsert SQLite offline berbasis `(user_id, YYYY-MM-DD)` dan guard kompatibilitas skema `user_id` di `lib/features/budget_tracker/data/budget_repository.dart`.
   - Membuat `BudgetProvider` (`ChangeNotifier`) dengan injeksi `BudgetRepository`, isolasi multi-akun, dan getter `int? get activeMaxPerMeal` di `lib/features/budget_tracker/providers/budget_provider.dart`.
   - Membuat UI `BudgetCalculatorScreen` sesuai Design System `AppTheme` (4 state wajib, tombol pintas cari warung `/warung-filter`, serta navigasi `/add-expense` & `/budget-history`) di `lib/features/budget_tracker/screens/budget_calculator_screen.dart`.
-- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+- **Verifikasi Mahasiswa:** Sudah diuji dan dipahami alurnya (`BudgetCalculatorScreen -> BudgetProvider -> LocalBudgetRepository`): input saldo Rp20.000 & target 2x makan menghasilkan batas Rp10.000/porsi (terformat `intl`), tersimpan offline di SQLite `daily_budgets` per `user_id` + tanggal, input 0/negatif/huruf ditolak validasi, dan `dart analyze lib/features/budget_tracker` bersih.
 
 
 ## 2026-12-16 | TASK-05 - Catat Pengeluaran Makan Harian (SQLite)
@@ -67,7 +67,7 @@ Aturan & Spesifikasi Wajib:
   - Menambahkan metode CRUD `daily_expenses` (`getExpensesByDate`, `addExpense`, `updateExpense`, `deleteExpense`) serta guard skema multi-akun `user_id` di `lib/features/budget_tracker/data/budget_repository.dart`.
   - Menambahkan state & logika transaksi pengeluaran per `budgetDate`, aturan sesi makan utama vs `Jajan`, kalkulasi ulang `activeMaxPerMeal`, dan status *overbudget* di `lib/features/budget_tracker/providers/budget_provider.dart`.
   - Membuat `AddExpenseScreen` sesuai Design System `AppTheme` (argumen opsional `budgetDate`, 4 state wajib, banner peringatan *overbudget*, dan daftar pengeluaran harian) di `lib/features/budget_tracker/screens/add_expense_screen.dart`.
-- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+- **Verifikasi Mahasiswa:** Sudah diuji dan dipahami alurnya (`AddExpenseScreen -> BudgetProvider -> LocalBudgetRepository`): pencatatan offline ke SQLite `daily_expenses` berjalan lancar tanpa internet, sesi makan utama mengurangi saldo & target makan sedangkan sesi `Jajan` hanya mengurangi saldo, kondisi *overbudget* tetap tersimpan dengan banner peringatan & batas Rp0, dan `dart analyze lib/features/budget_tracker` bersih.
 
 
 ## 2026-12-16 | TASK-06 - Riwayat & Rekap Saldo Harian
@@ -94,4 +94,4 @@ Aturan & Spesifikasi Wajib:
   - Menambahkan metode `getBudgetHistory` (gabungan `daily_budgets` & `daily_expenses` per `user_id` + filter rentang tanggal) di `lib/features/budget_tracker/data/budget_repository.dart`.
   - Menambahkan state filter tanggal, validasi `Tanggal Mulai <= Tanggal Akhir`, `loadBudgetHistory`, `resetHistoryFilter`, dan `deleteHistoryExpense` yang otomatis memperbarui rekap & saldo aktif di `lib/features/budget_tracker/providers/budget_provider.dart`.
   - Membuat `BudgetHistoryScreen` sesuai Design System `AppTheme` (4 state wajib, filter rentang tanggal, badge status harian, dan dialog konfirmasi hapus transaksi) di `lib/features/budget_tracker/screens/budget_history_screen.dart`.
-- **Verifikasi Mahasiswa:** [diisi mahasiswa setelah cek di HP & paham kodenya]
+- **Verifikasi Mahasiswa:** Sudah diuji dan dipahami alurnya (`BudgetHistoryScreen -> BudgetProvider -> LocalBudgetRepository`): rekap gabungan `daily_budgets` & `daily_expenses` menampilkan status `Hemat`/`Pas`/`Overbudget`, filter tanggal terbalik (`Tanggal Mulai > Tanggal Akhir`) ditolak validasi, hapus transaksi dengan konfirmasi langsung memperbarui total pengeluaran & sisa saldo, dan `dart analyze lib/features/budget_tracker` bersih.
